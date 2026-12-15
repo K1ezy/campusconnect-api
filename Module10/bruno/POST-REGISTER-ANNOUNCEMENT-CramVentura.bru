@@ -1,0 +1,36 @@
+meta {
+  name: POST-REGISTER-ANNOUNCEMENT-CramVentura
+  type: http
+  seq: 18
+}
+
+post {
+  url: http://127.0.0.1:8000/api/v1/announcements
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+auth:bearer {
+  token: 7|3pKtRQys02j0CwLqvYkQdXBrLqDTJfU3PgwiOHKRfcf488d3
+}
+
+body:json {
+  {
+    "title":"Crams's Study Group",
+    "body":"Looking for study buddies",
+    "category":"Academic",
+    "priority":"high",
+    "is_pinned":false
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

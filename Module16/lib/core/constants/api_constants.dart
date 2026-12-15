@@ -1,0 +1,27 @@
+class ApiConstants {
+  ApiConstants._();
+
+  // Android emulator default; override with --dart-define=BASE_URL=http://<LAN-IP>:8000/api
+  static const String baseUrl = String.fromEnvironment(
+    'BASE_URL',
+    defaultValue: 'http://10.0.2.2:8000/api',
+  );
+
+  // Student endpoints (Module 15)
+  static const String students = '/students';
+  static String student(int id) => '/students/$id';
+
+  // Auth endpoints (Module 12/14 Sanctum API)
+  static const String login = '/v1/auth/login';
+  static const String logout = '/v1/auth/logout';
+  static const String me = '/v1/auth/me';
+
+  // AI Assistant endpoints (Module 16 — server-proxied, no API keys in client)
+  static const String chatbot = '/v1/chatbot';
+  static const String chatbotHistory = '/v1/chatbot/history';
+  static const String chatbotInfo = '/v1/chatbot/info';
+  static String chatbotConversation(String id) => '/v1/chatbot/history/$id';
+
+  // Pagination
+  static const int defaultPerPage = 10;
+}

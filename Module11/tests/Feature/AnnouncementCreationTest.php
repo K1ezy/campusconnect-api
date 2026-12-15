@@ -1,0 +1,66 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Tests\TestCase;
+
+class AnnouncementCreationTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_student_cannot_create_an_announcement(): void
+    {
+        $student = User::factory()->create(['role' => 'student']);
+
+        $response = $this->actingAs($student)->postJson('/api/v1/announcements', [
+            'title' => 'Study group',
+            'body' => 'Join us after class.',
+            'category' => 'academic',
+        ]);
+
+        $response->assertStatus(403)
+            ->assertJson([
+                'success' => false,
+                'message' => 'Administrator access required. You do not have permission to perform this action.',
+            ]);
+
+        $this->assertDatabaseMissing('announcements', ['title' => 'Study group']);
+    }
+
+    public function test_admin_can_create_an_announcement(): void
+    {
+        $admin = User::factory()->create(['role' => 'admin']);
+
+        $response = $this->actingAs($admin)->postJson('/api/v1/announcements', [
+            'title' => 'Campus update',
+            'body' => 'The library is open late.',
+            'category' => 'campus',
+        ]);
+
+        $response->assertStatus(201)
+            ->assertJson([
+                'success' => true,
+                'message' => 'Announcement created successfully.',
+            ]);
+
+        $this->assertDatabaseHas('announcements', [
+            'title' => 'Campus update',
+            'user_id' => $admin->id,
+        ]);
+    }
+
+    public function test_faculty_cannot_create_an_announcement(): void
+    {
+        $faculty = User::factory()->create(['role' => 'faculty']);
+
+        $this->actingAs($faculty)->postJson('/api/v1/announcements', [
+            'title' => 'Faculty post',
+            'body' => 'This should be rejected.',
+            'category' => 'campus',
+        ])->assertStatus(403);
+
+        $this->assertDatabaseCount('announcements', 0);
+    }
+}

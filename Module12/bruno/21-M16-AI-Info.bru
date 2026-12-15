@@ -1,0 +1,15 @@
+meta {
+  name: M16 - GET AI Assistant Info
+  type: http
+  seq: 22
+}
+
+get {
+  url: {{base_url}}/chatbot/info
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}

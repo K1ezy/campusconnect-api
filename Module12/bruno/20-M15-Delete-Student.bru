@@ -1,0 +1,15 @@
+meta {
+  name: M15 - DELETE Student
+  type: http
+  seq: 21
+}
+
+delete {
+  url: {{api_root}}/students/{{student_id}}
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}

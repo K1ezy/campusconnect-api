@@ -1,0 +1,36 @@
+meta {
+  name: POST-REGISTER-ANNOUNCEMENT-VenturaCram-2
+  type: http
+  seq: 20
+}
+
+post {
+  url: http://127.0.0.1:8000/api/v1/announcements
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+auth:bearer {
+  token: 9|HyW48ckel4c7pqIwczVJoaM4pYNiJ88bCAs9bW17392f28dc
+}
+
+body:json {
+  {
+    "title": "Monday Cleaners",
+    "body": "Inform the Monday Classroom cleaners about their responsibility",
+    "category": "Academic",
+    "priority": "low",
+    "is_pinned": false
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

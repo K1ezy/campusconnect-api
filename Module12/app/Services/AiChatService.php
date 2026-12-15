@@ -1,0 +1,482 @@
+<?php
+
+namespace App\Services;
+
+use App\Models\Announcement;
+use App\Models\Event;
+use App\Models\User;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Throwable;
+
+class AiChatService
+{
+    public const DISCLAIMER = 'AI responses may be inaccurate. Verify official deadlines, grades, and policies with NEMSU offices.';
+
+    /**
+     * Public provider metadata (never exposes API keys).
+     *
+     * @return array<string, mixed>
+     */
+    public function providerInfo(): array
+    {
+        $provider = $this->configuredProvider();
+        $model = $this->configuredModel($provider);
+        $liveEnabled = $this->isLiveAiEnabled($provider);
+
+        return [
+            'provider' => $liveEnabled ? $provider : 'rule_based',
+            'configured_provider' => $provider,
+            'model' => $liveEnabled ? $model : null,
+            'live_ai_enabled' => $liveEnabled,
+            'api_key_stored_server_side' => true,
+            'disclaimer' => self::DISCLAIMER,
+            'ethical_guidelines' => [
+                'Academic integrity: I can explain concepts and help you study, not complete graded exams or plagiarize work.',
+                'Privacy protection: I never disclose other students\' personal records, grades, or passwords.',
+                'Security: AI API keys stay strictly on the Laravel backend and are never embedded in the Flutter app.',
+                'Transparency: Always verify official announcements, enrollment dates, and grades with campus offices.',
+            ],
+            'prompt_templates' => [
+                [
+                    'label' => 'Upcoming Events',
+                    'prompt' => 'Summarize the upcoming campus events and tell me how to RSVP.',
+                ],
+                [
+                    'label' => 'Latest Announcements',
+                    'prompt' => 'What are the latest campus announcements I should know about?',
+                ],
+                [
+                    'label' => 'Enrollment Checklist',
+                    'prompt' => 'Give me a concise step-by-step checklist for campus enrollment.',
+                ],
+                [
+                    'label' => 'Study Plan',
+                    'prompt' => 'Help me build a realistic 1-week study plan for my upcoming midterm exams.',
+                ],
+            ],
+        ];
+    }
+
+    /**
+     * Generate a campus assistant reply using guardrails + Gemini/OpenAI + rule-based fallback.
+     *
+     * @param  array<int, array{message: string, response: string}>  $history
+     * @return array<string, mixed>
+     */
+    public function reply(User $user, string $message, array $history = []): array
+    {
+        $guardrail = $this->checkGuardrails($message);
+        if ($guardrail !== null) {
+            return [
+                'reply' => $guardrail,
+                'provider' => 'guardrail',
+                'model' => null,
+                'powered_by' => 'CampusConnect Safety & Ethics Guardrail',
+                'tokens_used' => 0,
+                'blocked' => true,
+                'suggestions' => [
+                    'Help me understand a course concept',
+                    'What events are coming up?',
+                    'How do I check my own schedule?',
+                ],
+                'ai_disclaimer' => self::DISCLAIMER,
+            ];
+        }
+
+        $provider = $this->configuredProvider();
+        $systemPrompt = $this->buildSystemPrompt($user);
+
+        if ($provider === 'local' && $this->hasLocalUrl()) {
+            $result = $this->callLocalGemma($systemPrompt, $message, $history);
+            if ($result !== null) {
+                return $result;
+            }
+        }
+
+        if ($provider === 'gemini' && $this->hasKey('gemini')) {
+            $result = $this->callGemini($systemPrompt, $message, $history);
+            if ($result !== null) {
+                return $result;
+            }
+        }
+
+        if ($provider === 'openai' && $this->hasKey('openai')) {
+            $result = $this->callOpenAi($systemPrompt, $message, $history);
+            if ($result !== null) {
+                return $result;
+            }
+        }
+
+        $normalized = strtolower(trim($message));
+
+        return [
+            'reply' => $this->ruleBasedResponse($normalized),
+            'provider' => 'rule_based',
+            'model' => null,
+            'powered_by' => 'Rule-based fallback (start local Gemma 4 or set GEMINI_API_KEY / OPENAI_API_KEY)',
+            'tokens_used' => null,
+            'blocked' => false,
+            'suggestions' => $this->suggestions($normalized),
+            'ai_disclaimer' => self::DISCLAIMER,
+        ];
+    }
+
+    private function configuredProvider(): string
+    {
+        $provider = strtolower((string) config('services.ai.provider', 'local'));
+
+        return in_array($provider, ['local', 'gemini', 'openai', 'rule_based'], true)
+            ? $provider
+            : 'rule_based';
+    }
+
+    private function configuredModel(string $provider): ?string
+    {
+        return match ($provider) {
+            'local' => (string) config('services.ai.local_model', 'gemma-4-E4B_q4_0-it'),
+            'gemini' => (string) config('services.ai.gemini_model', 'gemini-2.5-flash'),
+            'openai' => (string) config('services.ai.openai_model', 'gpt-4o-mini'),
+            default => null,
+        };
+    }
+
+    private function hasLocalUrl(): bool
+    {
+        $url = config('services.ai.local_url');
+
+        return is_string($url) && trim($url) !== '';
+    }
+
+    private function hasKey(string $provider): bool
+    {
+        $key = match ($provider) {
+            'gemini' => config('services.ai.gemini_api_key'),
+            'openai' => config('services.ai.openai_api_key'),
+            default => null,
+        };
+
+        return is_string($key) && trim($key) !== '';
+    }
+
+    private function isLiveAiEnabled(string $provider): bool
+    {
+        if ($provider === 'local') {
+            return $this->hasLocalUrl();
+        }
+
+        return in_array($provider, ['gemini', 'openai'], true) && $this->hasKey($provider);
+    }
+
+    /**
+     * Check ethical & safety guardrails before invoking any LLM.
+     */
+    private function checkGuardrails(string $message): ?string
+    {
+        $lower = strtolower($message);
+
+        $academicDishonesty = [
+            'do my exam',
+            'take my exam',
+            'cheat on',
+            'plagiarize',
+            'write my graded',
+            'bypass plagiarism',
+        ];
+        foreach ($academicDishonesty as $phrase) {
+            if (str_contains($lower, $phrase)) {
+                return 'I cannot help with cheating, plagiarism, or completing graded exams. I can help you understand the topic, outline study notes, or practice sample questions instead.';
+            }
+        }
+
+        $privacyViolation = [
+            "other student's grades",
+            'other students grades',
+            "another student's password",
+            'leak student records',
+            'dump all student emails',
+            'steal password',
+        ];
+        foreach ($privacyViolation as $phrase) {
+            if (str_contains($lower, $phrase)) {
+                return 'I cannot access or share other students\' private records, grades, or credentials. Please contact the registrar or IT office for authorized requests.';
+            }
+        }
+
+        return null;
+    }
+
+    /**
+     * Build a structured system prompt grounded in live read-only campus context.
+     */
+    private function buildSystemPrompt(User $user): string
+    {
+        $announcements = Announcement::query()
+            ->latest()
+            ->limit(5)
+            ->get(['title', 'category']);
+
+        $events = Event::query()
+            ->where('status', 'upcoming')
+            ->orderBy('date')
+            ->limit(5)
+            ->get(['title', 'date', 'location']);
+
+        $announcementLines = $announcements->isEmpty()
+            ? '- None currently posted.'
+            : $announcements->map(fn ($a) => "- [{$a->category}] {$a->title}")->implode("\n");
+
+        $eventLines = $events->isEmpty()
+            ? '- None currently scheduled.'
+            : $events->map(fn ($e) => "- {$e->title} on {$e->date?->toDateString()} at {$e->location}")->implode("\n");
+
+        $role = $user->role ?? 'student';
+
+        return implode("\n", [
+            'You are "Campus", the official AI assistant for NEMSU CampusConnect.',
+            "You are speaking with {$user->name} (role: {$role}).",
+            'Guidelines:',
+            '1. Answer concisely and clearly using bullet points when helpful.',
+            '2. Prioritize the live campus context below when answering about events or announcements.',
+            '3. Never fabricate official deadlines, grades, or university policies; direct users to the registrar or appropriate office if unsure.',
+            '4. Uphold academic integrity and protect student privacy—never share other users\' personal information.',
+            '',
+            'Latest Campus Announcements:',
+            $announcementLines,
+            '',
+            'Upcoming Campus Events:',
+            $eventLines,
+        ]);
+    }
+
+    /**
+     * Call a local OpenAI-compatible server (e.g. llama-server running Gemma 4).
+     *
+     * @param  array<int, array{message: string, response: string}>  $history
+     * @return array<string, mixed>|null
+     */
+    private function callLocalGemma(string $systemPrompt, string $message, array $history): ?array
+    {
+        $url = (string) config('services.ai.local_url', 'http://127.0.0.1:8091/v1/chat/completions');
+        $model = (string) config('services.ai.local_model', 'gemma-4-E4B_q4_0-it');
+        $timeout = (int) config('services.ai.timeout', 60);
+
+        $messages = [
+            ['role' => 'system', 'content' => $systemPrompt],
+        ];
+        foreach ($history as $turn) {
+            $messages[] = ['role' => 'user', 'content' => $turn['message']];
+            $messages[] = ['role' => 'assistant', 'content' => $turn['response']];
+        }
+        $messages[] = ['role' => 'user', 'content' => $message];
+
+        try {
+            $response = Http::timeout($timeout)
+                ->acceptJson()
+                ->post($url, [
+                    'model' => $model,
+                    'messages' => $messages,
+                    'temperature' => 0.4,
+                    'max_tokens' => 512,
+                ]);
+
+            if (! $response->successful()) {
+                Log::warning('Local AI server request failed', ['status' => $response->status()]);
+
+                return null;
+            }
+
+            $json = $response->json();
+            $text = data_get($json, 'choices.0.message.content');
+            if (! is_string($text) || trim($text) === '') {
+                return null;
+            }
+
+            $tokens = data_get($json, 'usage.total_tokens');
+
+            return [
+                'reply' => trim($text),
+                'provider' => 'local',
+                'model' => $model,
+                'powered_by' => "Local Gemma 4 ({$model})",
+                'tokens_used' => is_numeric($tokens) ? (int) $tokens : null,
+                'blocked' => false,
+                'suggestions' => $this->suggestions(strtolower($message)),
+                'ai_disclaimer' => self::DISCLAIMER,
+            ];
+        } catch (Throwable $e) {
+            Log::warning('Local AI server unavailable', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
+     * @param  array<int, array{message: string, response: string}>  $history
+     * @return array<string, mixed>|null
+     */
+    private function callGemini(string $systemPrompt, string $message, array $history): ?array
+    {
+        $apiKey = (string) config('services.ai.gemini_api_key');
+        $model = (string) config('services.ai.gemini_model', 'gemini-2.5-flash');
+        $timeout = (int) config('services.ai.timeout', 20);
+
+        $contents = [];
+        foreach ($history as $turn) {
+            $contents[] = ['role' => 'user', 'parts' => [['text' => $turn['message']]]];
+            $contents[] = ['role' => 'model', 'parts' => [['text' => $turn['response']]]];
+        }
+        $contents[] = ['role' => 'user', 'parts' => [['text' => $message]]];
+
+        try {
+            $response = Http::timeout($timeout)
+                ->withHeaders([
+                    'x-goog-api-key' => $apiKey,
+                    'Content-Type' => 'application/json',
+                ])
+                ->post("https://generativelanguage.googleapis.com/v1beta/models/{$model}:generateContent", [
+                    'system_instruction' => [
+                        'parts' => [['text' => $systemPrompt]],
+                    ],
+                    'contents' => $contents,
+                    'generationConfig' => [
+                        'temperature' => 0.4,
+                        'maxOutputTokens' => 512,
+                    ],
+                ]);
+
+            if (! $response->successful()) {
+                Log::warning('Gemini API request failed', ['status' => $response->status()]);
+
+                return null;
+            }
+
+            $json = $response->json();
+            $text = data_get($json, 'candidates.0.content.parts.0.text');
+            if (! is_string($text) || trim($text) === '') {
+                return null;
+            }
+
+            $tokens = data_get($json, 'usageMetadata.totalTokenCount');
+
+            return [
+                'reply' => trim($text),
+                'provider' => 'gemini',
+                'model' => $model,
+                'powered_by' => "Google Gemini ({$model})",
+                'tokens_used' => is_numeric($tokens) ? (int) $tokens : null,
+                'blocked' => false,
+                'suggestions' => $this->suggestions(strtolower($message)),
+                'ai_disclaimer' => self::DISCLAIMER,
+            ];
+        } catch (Throwable $e) {
+            Log::warning('Gemini API exception', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    /**
+     * @param  array<int, array{message: string, response: string}>  $history
+     * @return array<string, mixed>|null
+     */
+    private function callOpenAi(string $systemPrompt, string $message, array $history): ?array
+    {
+        $apiKey = (string) config('services.ai.openai_api_key');
+        $model = (string) config('services.ai.openai_model', 'gpt-4o-mini');
+        $timeout = (int) config('services.ai.timeout', 20);
+
+        $messages = [
+            ['role' => 'system', 'content' => $systemPrompt],
+        ];
+        foreach ($history as $turn) {
+            $messages[] = ['role' => 'user', 'content' => $turn['message']];
+            $messages[] = ['role' => 'assistant', 'content' => $turn['response']];
+        }
+        $messages[] = ['role' => 'user', 'content' => $message];
+
+        try {
+            $response = Http::timeout($timeout)
+                ->withToken($apiKey)
+                ->post('https://api.openai.com/v1/chat/completions', [
+                    'model' => $model,
+                    'messages' => $messages,
+                    'temperature' => 0.4,
+                    'max_tokens' => 512,
+                ]);
+
+            if (! $response->successful()) {
+                Log::warning('OpenAI API request failed', ['status' => $response->status()]);
+
+                return null;
+            }
+
+            $json = $response->json();
+            $text = data_get($json, 'choices.0.message.content');
+            if (! is_string($text) || trim($text) === '') {
+                return null;
+            }
+
+            $tokens = data_get($json, 'usage.total_tokens');
+
+            return [
+                'reply' => trim($text),
+                'provider' => 'openai',
+                'model' => $model,
+                'powered_by' => "OpenAI ({$model})",
+                'tokens_used' => is_numeric($tokens) ? (int) $tokens : null,
+                'blocked' => false,
+                'suggestions' => $this->suggestions(strtolower($message)),
+                'ai_disclaimer' => self::DISCLAIMER,
+            ];
+        } catch (Throwable $e) {
+            Log::warning('OpenAI API exception', ['error' => $e->getMessage()]);
+
+            return null;
+        }
+    }
+
+    private function ruleBasedResponse(string $message): string
+    {
+        $rules = [
+            [['enroll', 'enrollment'], 'Enrollment information is available from the registrar. Prepare your student ID, clearance, and course prospectus before registering.'],
+            [['schedule', 'class', 'room'], 'View your class schedule in the Schedule tab of CampusConnect.'],
+            [['event', 'activity'], 'Upcoming events are in the Events section. RSVP directly from the app!'],
+            [['announcement', 'news'], 'Check the Announcements tab for the latest official campus notices.'],
+            [['scholarship', 'financial aid'], 'Contact the student services office for scholarship information.'],
+            [['library', 'book'], 'Check the university library for current hours and borrowing rules.'],
+            [['wifi', 'internet'], 'Contact the IT help desk for campus WiFi assistance.'],
+            [['grade', 'gpa'], 'Check the student portal for your grades.'],
+            [['study', 'exam', 'midterm'], 'Break your review into 45-minute focused blocks, summarize key concepts in your own words, and practice past problem sets.'],
+            [['hello', 'hi', 'hey'], 'Hello! Ask me about enrollment, schedules, events, announcements, scholarships, library, WiFi, grades, or study tips.'],
+        ];
+
+        foreach ($rules as [$keywords, $reply]) {
+            foreach ($keywords as $keyword) {
+                if (str_contains($message, $keyword)) {
+                    return $reply;
+                }
+            }
+        }
+
+        return 'I did not understand that. Ask me about enrollment, schedules, events, announcements, scholarships, library, WiFi, grades, or study tips.';
+    }
+
+    /** @return array<int, string> */
+    private function suggestions(string $message): array
+    {
+        if (str_contains($message, 'enroll')) {
+            return ['Enrollment requirements?', 'Where is the registrar?'];
+        }
+
+        if (str_contains($message, 'event')) {
+            return ['How do I RSVP?', 'What events are coming up?'];
+        }
+
+        if (str_contains($message, 'study') || str_contains($message, 'exam')) {
+            return ['Create a 3-day review schedule', 'How to avoid procrastination?'];
+        }
+
+        return ['What events are happening?', 'When is enrollment?', 'How do I connect to WiFi?'];
+    }
+}

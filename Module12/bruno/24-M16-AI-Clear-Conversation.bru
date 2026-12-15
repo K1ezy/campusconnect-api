@@ -1,0 +1,15 @@
+meta {
+  name: M16 - DELETE AI Conversation
+  type: http
+  seq: 25
+}
+
+delete {
+  url: {{base_url}}/chatbot/history/{{conversation_id}}
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}

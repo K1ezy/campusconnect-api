@@ -1,0 +1,32 @@
+meta {
+  name: Task 2 - POST Announcement (Create)
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{base_url}}/announcements
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "title": "Research Symposium 2025",
+    "body": "Annual research paper presentations for all departments. Students and faculty present their research findings to the academic community.",
+    "category": "Academic",
+    "priority": "medium",
+    "is_pinned": false
+  }
+}
+
+script:post-response {
+  if (res.body.success && res.body.data && res.body.data.id) {
+    bru.setEnvVar('new_id', res.body.data.id);
+  }
+}

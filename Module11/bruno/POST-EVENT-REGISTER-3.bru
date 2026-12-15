@@ -1,0 +1,36 @@
+meta {
+  name: POST-EVENT-REGISTER-3
+  type: http
+  seq: 26
+}
+
+post {
+  url: http://127.0.0.1:8000/api/v1/events
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "title":"NEMSU Hackathon 2026",
+    "description":"A Hackathon tournament event of the BSCS",
+    "location":"Rosario, Tandag City, Surigao Del Sur, 8300",
+    "date":"10/29/26",
+    "time_start":"9:00AM",
+    "time_end":"4:00PM",
+    "category":"Technology",
+    "capacity":"500",
+    "is_free":true
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

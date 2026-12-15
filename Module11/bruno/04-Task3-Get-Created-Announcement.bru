@@ -1,0 +1,15 @@
+meta {
+  name: Task 3 - GET Created Announcement
+  type: http
+  seq: 5
+}
+
+get {
+  url: {{base_url}}/announcements/{{new_id}}
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}

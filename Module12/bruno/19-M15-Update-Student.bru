@@ -1,0 +1,26 @@
+meta {
+  name: M15 - PUT Update Student
+  type: http
+  seq: 20
+}
+
+put {
+  url: {{api_root}}/students/{{student_id}}
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "name": "Elena M. Cruz",
+    "email": "elena.cruz@nemsu.edu.ph",
+    "course": "BSCS",
+    "year_level": 3,
+    "student_number": "2026-8001"
+  }
+}

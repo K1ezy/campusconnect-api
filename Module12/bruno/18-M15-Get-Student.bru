@@ -1,0 +1,15 @@
+meta {
+  name: M15 - GET Single Student
+  type: http
+  seq: 19
+}
+
+get {
+  url: {{api_root}}/students/{{student_id}}
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}

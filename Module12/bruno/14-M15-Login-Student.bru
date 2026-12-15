@@ -1,0 +1,29 @@
+meta {
+  name: M15 Step 0 - Login Seeded Student
+  type: http
+  seq: 15
+}
+
+post {
+  url: {{base_url}}/auth/login
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "email": "student@university.edu",
+    "password": "password123"
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.data && res.body.data.token) {
+    bru.setEnvVar('token', res.body.data.token);
+  }
+}

@@ -1,0 +1,220 @@
+{
+	"info": {
+		"_postman_id": "c1f728be-5a3d-4c3e-8c63-campusconnect-m9",
+		"name": "CampusConnect - Module 9 API Foundation",
+		"description": "Postman Collection for Module 9: Laravel Project Setup & RESTful API Design. Includes all endpoints demonstrated in Step 10.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"item": [
+		{
+			"name": "Health Check",
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Accept",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"url": {
+					"raw": "{{base_url}}/api/v1/health",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"v1",
+						"health"
+					]
+				},
+				"description": "Expected Result: 200 OK + version info"
+			},
+			"response": []
+		},
+		{
+			"name": "List Announcements",
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Accept",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"url": {
+					"raw": "{{base_url}}/api/v1/announcements",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"v1",
+						"announcements"
+					]
+				},
+				"description": "Expected Result: 200 OK + array of 3 items"
+			},
+			"response": []
+		},
+		{
+			"name": "Show One Announcement",
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Accept",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"url": {
+					"raw": "{{base_url}}/api/v1/announcements/1",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"v1",
+						"announcements",
+						"1"
+					]
+				},
+				"description": "Expected Result: 200 OK + single item"
+			},
+			"response": []
+		},
+		{
+			"name": "Show Missing Announcement",
+			"request": {
+				"method": "GET",
+				"header": [
+					{
+						"key": "Accept",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"url": {
+					"raw": "{{base_url}}/api/v1/announcements/99",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"v1",
+						"announcements",
+						"99"
+					]
+				},
+				"description": "Expected Result: 404 Not Found + error message"
+			},
+			"response": []
+		},
+		{
+			"name": "Create Announcement (Valid)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Accept",
+						"value": "application/json",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"title\": \"Campus Blood Donation Drive\",\n    \"body\": \"Red Cross is hosting a blood donation camp in the university clinic on Friday.\",\n    \"category\": \"Community\"\n}"
+				},
+				"url": {
+					"raw": "{{base_url}}/api/v1/announcements",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"v1",
+						"announcements"
+					]
+				},
+				"description": "Expected Result: 201 Created + new item"
+			},
+			"response": []
+		},
+		{
+			"name": "Create Announcement (No Title - Validation Failure)",
+			"request": {
+				"method": "POST",
+				"header": [
+					{
+						"key": "Accept",
+						"value": "application/json",
+						"type": "text"
+					},
+					{
+						"key": "Content-Type",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"body": {
+					"mode": "raw",
+					"raw": "{\n    \"body\": \"Announcement body without required title.\",\n    \"category\": \"General\"\n}"
+				},
+				"url": {
+					"raw": "{{base_url}}/api/v1/announcements",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"v1",
+						"announcements"
+					]
+				},
+				"description": "Expected Result: 422 Unprocessable Entity + validation errors"
+			},
+			"response": []
+		},
+		{
+			"name": "Delete Announcement",
+			"request": {
+				"method": "DELETE",
+				"header": [
+					{
+						"key": "Accept",
+						"value": "application/json",
+						"type": "text"
+					}
+				],
+				"url": {
+					"raw": "{{base_url}}/api/v1/announcements/1",
+					"host": [
+						"{{base_url}}"
+					],
+					"path": [
+						"api",
+						"v1",
+						"announcements",
+						"1"
+					]
+				},
+				"description": "Expected Result: 200 OK + deletion message"
+			},
+			"response": []
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://127.0.0.1:8000",
+			"type": "string"
+		}
+	]
+}

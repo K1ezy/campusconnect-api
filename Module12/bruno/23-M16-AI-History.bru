@@ -1,0 +1,15 @@
+meta {
+  name: M16 - GET AI Chat History
+  type: http
+  seq: 24
+}
+
+get {
+  url: {{base_url}}/chatbot/history
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}

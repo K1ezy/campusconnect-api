@@ -1,0 +1,36 @@
+meta {
+  name: POST-REGISTER-ANNOUNCEMENT-KieserLoren
+  type: http
+  seq: 19
+}
+
+post {
+  url: http://127.0.0.1:8000/api/v1/announcements
+  body: json
+  auth: bearer
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+auth:bearer {
+  token: 8|3LaisqHlfbSF5tr3OJa6pWh7i1yNHd9O2TFEH9q03a03b11d
+}
+
+body:json {
+  {
+    "title":"Kieser's Birthday Party!",
+    "body":"You are invited to Kieser's Birthday Party at 11/05/03",
+    "category":"Birthday",
+    "priority":"high",
+    "is_pinned":true
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

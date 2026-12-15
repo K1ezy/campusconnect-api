@@ -1,0 +1,15 @@
+meta {
+  name: Task 1 - GET Announcements (5 Seeded)
+  type: http
+  seq: 3
+}
+
+get {
+  url: {{base_url}}/announcements
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}

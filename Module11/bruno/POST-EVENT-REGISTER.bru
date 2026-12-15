@@ -1,0 +1,31 @@
+meta {
+  name: POST-EVENT-REGISTER
+  type: http
+  seq: 21
+}
+
+post {
+  url: http://127.0.0.1:8000/api/v1/events
+  body: json
+  auth: inherit
+}
+
+body:json {
+  {
+    "title":"Mobile Computing Hackathon 2026",
+    "description":"10hr Flutter development marathon.",
+    "location":"ComLab 602, 2nd floor.",
+    "date":"10/27/26",
+    "time_start":"8:00AM",
+    "time_end":"5:00PM",
+    "category":"Technology",
+    "capacity":"50",
+    "is_free":true
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

@@ -1,0 +1,32 @@
+meta {
+  name: M15 - POST Create Student
+  type: http
+  seq: 18
+}
+
+post {
+  url: {{api_root}}/students
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "name": "Elena Cruz",
+    "email": "elena.cruz@nemsu.edu.ph",
+    "course": "BSCS",
+    "year_level": 2,
+    "student_number": "2026-8001"
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.data && res.body.data.id) {
+    bru.setEnvVar('student_id', String(res.body.data.id));
+  }
+}

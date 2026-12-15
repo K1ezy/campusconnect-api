@@ -1,0 +1,15 @@
+meta {
+  name: Task 11 - PATCH Mark Notification Read
+  type: http
+  seq: 13
+}
+
+patch {
+  url: {{base_url}}/notifications/1/read
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}

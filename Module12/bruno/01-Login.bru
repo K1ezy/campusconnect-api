@@ -1,0 +1,29 @@
+meta {
+  name: Step 1 - Login (Get Bearer Token)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{base_url}}/auth/login
+  body: json
+  auth: none
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "email": "venturacram@edu.ph",
+    "password": "ventura123"
+  }
+}
+
+script:post-response {
+  if (res.body.success && res.body.data && res.body.data.token) {
+    bru.setEnvVar('token', res.body.data.token);
+  }
+}

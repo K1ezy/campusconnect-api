@@ -1,0 +1,30 @@
+meta {
+  name: POST-USER-LOGIN
+  type: http
+  seq: 32
+}
+
+post {
+  url: http://127.0.0.1:8000/api/v1/auth/login
+  body: json
+  auth: none
+}
+
+headers {
+  Accept: application/json
+  Content-Type: application/json
+}
+
+body:json {
+  {
+    "email":"kieser@edu.ph",
+    "password":"kieser123",
+    "username":"kieser"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

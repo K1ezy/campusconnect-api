@@ -1,0 +1,36 @@
+meta {
+  name: POST-EVENT-REGISTER-4
+  type: http
+  seq: 27
+}
+
+post {
+  url: http://127.0.0.1:8000/api/v1/events
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "title":"GOOGLE ACADEMY TECHNOLOGICAL STUDENTS CONFERENCE 2026",
+    "description":"A Students Conference hosted by Google LLC",
+    "location":"Tandag City Surigao Del Sur",
+    "date":"10/30/26",
+    "time_start":"8:00AM",
+    "time_end":"6:00PM",
+    "category":"Technology Academic Event",
+    "capacity":"1000",
+    "is_free":true
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  forwardAuthorizationHeader: false
+}

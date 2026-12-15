@@ -1,0 +1,35 @@
+meta {
+  name: POST-REGISTER-VenturaCram
+  type: http
+  seq: 2
+}
+
+post {
+  url: http://127.0.0.1:8000/api/v1/auth/register
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "fullname": "Ventura Cram",
+    "username": "ventura",
+    "email": "venturacram@edu.ph",
+    "password": "ventura123",
+    "student_id": "22-00002",
+    "role":"student"
+  }
+}
+
+settings {
+  encodeUrl: true
+  timeout: 0
+  followRedirects: true
+  maxRedirects: 5
+  forwardAuthorizationHeader: false
+}

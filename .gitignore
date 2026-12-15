@@ -1,0 +1,47 @@
+# Unrelated workspace directories & course handouts
+/.codex-build/
+/.codex-finalizer-family-tree/
+/.github/
+/balls/
+/Mobile Computing 2/
+/output/
+/tmp/
+
+# Environment & secrets
+.env
+**/.env
+*.key
+*.pem
+
+# Laravel / PHP / Node
+**/vendor/
+**/node_modules/
+**/public/build/
+**/public/hot
+**/public/storage
+**/storage/*.key
+**/storage/logs/*.log
+**/storage/framework/cache/data/*
+**/storage/framework/sessions/*
+**/storage/framework/views/*
+**/.phpunit.result.cache
+**/*.sqlite
+**/*.db
+
+# Flutter / Dart / Android / IDE
+**/build/
+**/.dart_tool/
+**/.flutter-plugins
+**/.flutter-plugins-dependencies
+**/.packages
+**/.pub-cache/
+**/.pub/
+**/.idea/
+**/*.iml
+**/android/.gradle/
+**/android/local.properties
+**/android/build/
+
+# OS
+.DS_Store
+Thumbs.db

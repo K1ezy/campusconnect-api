@@ -1,0 +1,15 @@
+meta {
+  name: Task 9 - GET Schedules (Grouped by Day)
+  type: http
+  seq: 11
+}
+
+get {
+  url: {{base_url}}/schedules
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}

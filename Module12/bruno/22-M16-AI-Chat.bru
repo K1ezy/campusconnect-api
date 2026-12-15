@@ -1,0 +1,28 @@
+meta {
+  name: M16 - POST AI Chat
+  type: http
+  seq: 23
+}
+
+post {
+  url: {{base_url}}/chatbot
+  body: json
+  auth: inherit
+}
+
+headers {
+  Content-Type: application/json
+  Accept: application/json
+}
+
+body:json {
+  {
+    "message": "Summarize the upcoming campus events and tell me how to RSVP."
+  }
+}
+
+script:post-response {
+  if (res.body && res.body.data && res.body.data.conversation_id) {
+    bru.setEnvVar('conversation_id', res.body.data.conversation_id);
+  }
+}

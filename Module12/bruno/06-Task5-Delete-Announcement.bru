@@ -1,0 +1,15 @@
+meta {
+  name: Task 5 - DELETE Announcement
+  type: http
+  seq: 7
+}
+
+delete {
+  url: {{base_url}}/announcements/{{new_id}}
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}

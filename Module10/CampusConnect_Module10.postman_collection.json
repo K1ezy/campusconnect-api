@@ -1,0 +1,397 @@
+{
+	"info": {
+		"_postman_id": "a9b1c2d3-e4f5-6789-0123-abcdef456789",
+		"name": "CampusConnect API - Module 10 (Database & Eloquent)",
+		"description": "Postman Collection for Module 10: Database Design, Migrations & Eloquent ORM. Includes real MySQL/MariaDB database persistence, relationships, and authentication.",
+		"schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+	},
+	"auth": {
+		"type": "bearer",
+		"bearer": [
+			{
+				"key": "token",
+				"value": "{{token}}",
+				"type": "string"
+			}
+		]
+	},
+	"item": [
+		{
+			"name": "00. Public & Health",
+			"item": [
+				{
+					"name": "Health Check",
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/health",
+							"host": ["{{base_url}}"],
+							"path": ["health"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "01. Authentication",
+			"item": [
+				{
+					"name": "Step 1: Login (Get Bearer Token)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"var jsonData = pm.response.json();",
+									"if (jsonData.success && jsonData.data && jsonData.data.token) {",
+									"    pm.collectionVariables.set('token', jsonData.data.token);",
+									"    console.log('Token stored in collection variable: ' + jsonData.data.token);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"auth": {
+							"type": "noauth"
+						},
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"email\": \"student@university.edu\",\n    \"password\": \"password123\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/auth/login",
+							"host": ["{{base_url}}"],
+							"path": ["auth", "login"]
+						}
+					}
+				},
+				{
+					"name": "Get Profile (Me)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/auth/me",
+							"host": ["{{base_url}}"],
+							"path": ["auth", "me"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "02. Section 8 Part F Verification (12 Tests)",
+			"item": [
+				{
+					"name": "1. GET /api/v1/announcements (List 5 Seeded)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/announcements",
+							"host": ["{{base_url}}"],
+							"path": ["announcements"]
+						}
+					}
+				},
+				{
+					"name": "2. POST /api/v1/announcements (Create Research Symposium)",
+					"event": [
+						{
+							"listen": "test",
+							"script": {
+								"exec": [
+									"var jsonData = pm.response.json();",
+									"if (jsonData.success && jsonData.data && jsonData.data.id) {",
+									"    pm.collectionVariables.set('new_id', jsonData.data.id);",
+									"    console.log('Created announcement ID: ' + jsonData.data.id);",
+									"}"
+								],
+								"type": "text/javascript"
+							}
+						}
+					],
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"title\": \"Research Symposium 2025\",\n    \"body\": \"Annual research paper presentations for all departments. Students and faculty present their research findings to the academic community.\",\n    \"category\": \"Academic\",\n    \"priority\": \"medium\",\n    \"is_pinned\": false\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/announcements",
+							"host": ["{{base_url}}"],
+							"path": ["announcements"]
+						}
+					}
+				},
+				{
+					"name": "3. GET /api/v1/announcements/{{new_id}} (Show Created)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/announcements/{{new_id}}",
+							"host": ["{{base_url}}"],
+							"path": ["announcements", "{{new_id}}"]
+						}
+					}
+				},
+				{
+					"name": "4. PUT /api/v1/announcements/{{new_id}} (Pin Announcement)",
+					"request": {
+						"method": "PUT",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"is_pinned\": true\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/announcements/{{new_id}}",
+							"host": ["{{base_url}}"],
+							"path": ["announcements", "{{new_id}}"]
+						}
+					}
+				},
+				{
+					"name": "5. DELETE /api/v1/announcements/{{new_id}} (Delete Announcement)",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/announcements/{{new_id}}",
+							"host": ["{{base_url}}"],
+							"path": ["announcements", "{{new_id}}"]
+						}
+					}
+				},
+				{
+					"name": "6. GET /api/v1/events (List 3 Events with Organizer)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/events",
+							"host": ["{{base_url}}"],
+							"path": ["events"]
+						}
+					}
+				},
+				{
+					"name": "7. POST /api/v1/events/1/rsvp (RSVP to Foundation Week)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/events/1/rsvp",
+							"host": ["{{base_url}}"],
+							"path": ["events", "1", "rsvp"]
+						}
+					}
+				},
+				{
+					"name": "8. POST /api/v1/events/1/rsvp (Again - 409 Conflict Duplicate)",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/events/1/rsvp",
+							"host": ["{{base_url}}"],
+							"path": ["events", "1", "rsvp"]
+						}
+					}
+				},
+				{
+					"name": "9. GET /api/v1/schedules (Student Timetable Grouped by Day)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/schedules",
+							"host": ["{{base_url}}"],
+							"path": ["schedules"]
+						}
+					}
+				},
+				{
+					"name": "10. GET /api/v1/notifications (5 Seeded Notifications)",
+					"request": {
+						"method": "GET",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/notifications",
+							"host": ["{{base_url}}"],
+							"path": ["notifications"]
+						}
+					}
+				},
+				{
+					"name": "11. PATCH /api/v1/notifications/1/read (Mark as Read)",
+					"request": {
+						"method": "PATCH",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/notifications/1/read",
+							"host": ["{{base_url}}"],
+							"path": ["notifications", "1", "read"]
+						}
+					}
+				},
+				{
+					"name": "12. DELETE /api/v1/notifications/1 (Delete Notification)",
+					"request": {
+						"method": "DELETE",
+						"header": [
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"url": {
+							"raw": "{{base_url}}/notifications/1",
+							"host": ["{{base_url}}"],
+							"path": ["notifications", "1"]
+						}
+					}
+				}
+			]
+		},
+		{
+			"name": "03. AI Chatbot (Module 16 Preview)",
+			"item": [
+				{
+					"name": "Send AI Query",
+					"request": {
+						"method": "POST",
+						"header": [
+							{
+								"key": "Content-Type",
+								"value": "application/json"
+							},
+							{
+								"key": "Accept",
+								"value": "application/json"
+							}
+						],
+						"body": {
+							"mode": "raw",
+							"raw": "{\n    \"message\": \"What are the campus library hours during exam week?\"\n}"
+						},
+						"url": {
+							"raw": "{{base_url}}/chatbot",
+							"host": ["{{base_url}}"],
+							"path": ["chatbot"]
+						}
+					}
+				}
+			]
+		}
+	],
+	"variable": [
+		{
+			"key": "base_url",
+			"value": "http://127.0.0.1:8000/api/v1",
+			"type": "string"
+		},
+		{
+			"key": "token",
+			"value": "",
+			"type": "string"
+		},
+		{
+			"key": "new_id",
+			"value": "6",
+			"type": "string"
+		}
+	]
+}

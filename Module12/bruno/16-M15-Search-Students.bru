@@ -1,0 +1,15 @@
+meta {
+  name: M15 - GET Students (Search)
+  type: http
+  seq: 17
+}
+
+get {
+  url: {{api_root}}/students?search=juan
+  body: none
+  auth: inherit
+}
+
+headers {
+  Accept: application/json
+}
