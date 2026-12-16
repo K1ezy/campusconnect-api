@@ -64,7 +64,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Enter your PC’s LAN IP and port (e.g. http://192.168.1.36:8000/api).',
+                'Enter your CampusConnect API URL (default is the live cloud server).',
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
               const SizedBox(height: 12),
@@ -73,7 +73,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
                   labelText: 'API Base URL',
-                  hintText: 'http://192.168.1.36:8000/api',
+                  hintText: 'https://campusconnect-api-4trz.onrender.com/api',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),

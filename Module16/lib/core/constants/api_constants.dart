@@ -1,10 +1,10 @@
 class ApiConstants {
   ApiConstants._();
 
-  // Android emulator default; override with --dart-define=BASE_URL=http://<LAN-IP>:8000/api
+  // Permanent cloud Render API default; override with --dart-define=BASE_URL=...
   static const String baseUrl = String.fromEnvironment(
     'BASE_URL',
-    defaultValue: 'http://10.0.2.2:8000/api',
+    defaultValue: 'https://campusconnect-api-4trz.onrender.com/api',
   );
 
   // Student endpoints (Module 15)
