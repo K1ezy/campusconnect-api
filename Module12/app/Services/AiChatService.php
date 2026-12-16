@@ -4,6 +4,8 @@ namespace App\Services;
 
 use App\Models\Announcement;
 use App\Models\Event;
+use App\Models\Schedule;
+use App\Models\Student;
 use App\Models\User;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -12,6 +14,8 @@ use Throwable;
 class AiChatService
 {
     public const DISCLAIMER = 'AI responses may be inaccurate. Verify official deadlines, grades, and policies with NEMSU offices.';
+
+    private ?string $lastUpstreamError = null;
 
     /**
      * Public provider metadata (never exposes API keys).
@@ -66,6 +70,8 @@ class AiChatService
      */
     public function reply(User $user, string $message, array $history = []): array
     {
+        $this->lastUpstreamError = null;
+
         $guardrail = $this->checkGuardrails($message);
         if ($guardrail !== null) {
             return [
@@ -87,55 +93,54 @@ class AiChatService
         $provider = $this->configuredProvider();
         $systemPrompt = $this->buildSystemPrompt($user);
 
-        if ($provider === 'deepseek' && $this->hasKey('deepseek')) {
-            $result = $this->callDeepSeek($systemPrompt, $message, $history);
-            if ($result !== null) {
-                return $result;
-            }
-        }
+        // Try configured primary provider first, then failover to any other configured cloud provider.
+        $order = array_values(array_unique([
+            $provider,
+            'github',
+            'openrouter',
+            'groq',
+            'deepseek',
+            'gemini',
+            'openai',
+        ]));
 
-        if ($provider === 'groq' && $this->hasKey('groq')) {
-            $result = $this->callGroq($systemPrompt, $message, $history);
-            if ($result !== null) {
-                return $result;
+        foreach ($order as $candidate) {
+            if ($candidate === 'rule_based') {
+                break;
             }
-        }
-
-        if ($provider === 'openrouter' && $this->hasKey('openrouter')) {
-            $result = $this->callOpenRouter($systemPrompt, $message, $history);
-            if ($result !== null) {
-                return $result;
+            if ($candidate === 'local' && $provider === 'local' && $this->hasLocalUrl()) {
+                $result = $this->callLocalGemma($systemPrompt, $message, $history);
+                if ($result !== null) {
+                    return $result;
+                }
+                continue;
             }
-        }
-
-        if ($provider === 'local' && $this->hasLocalUrl()) {
-            $result = $this->callLocalGemma($systemPrompt, $message, $history);
-            if ($result !== null) {
-                return $result;
-            }
-        }
-
-        if ($provider === 'gemini' && $this->hasKey('gemini')) {
-            $result = $this->callGemini($systemPrompt, $message, $history);
-            if ($result !== null) {
-                return $result;
-            }
-        }
-
-        if ($provider === 'openai' && $this->hasKey('openai')) {
-            $result = $this->callOpenAi($systemPrompt, $message, $history);
-            if ($result !== null) {
-                return $result;
+            if ($this->hasKey($candidate)) {
+                $result = match ($candidate) {
+                    'github' => $this->callGitHubModels($systemPrompt, $message, $history),
+                    'deepseek' => $this->callDeepSeek($systemPrompt, $message, $history),
+                    'groq' => $this->callGroq($systemPrompt, $message, $history),
+                    'openrouter' => $this->callOpenRouter($systemPrompt, $message, $history),
+                    'gemini' => $this->callGemini($systemPrompt, $message, $history),
+                    'openai' => $this->callOpenAi($systemPrompt, $message, $history),
+                    default => null,
+                };
+                if ($result !== null) {
+                    return $result;
+                }
             }
         }
 
         $normalized = strtolower(trim($message));
+        $poweredBy = $this->lastUpstreamError !== null
+            ? "CampusConnect Live DB Assistant ({$provider} unavailable: {$this->lastUpstreamError})"
+            : 'CampusConnect Live DB Assistant';
 
         return [
-            'reply' => $this->ruleBasedResponse($normalized),
+            'reply' => $this->ruleBasedResponse($user, $normalized),
             'provider' => 'rule_based',
             'model' => null,
-            'powered_by' => 'Rule-based fallback (set DEEPSEEK_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, or start local Gemma 4)',
+            'powered_by' => $poweredBy,
             'tokens_used' => null,
             'blocked' => false,
             'suggestions' => $this->suggestions($normalized),
@@ -147,7 +152,7 @@ class AiChatService
     {
         $provider = strtolower((string) config('services.ai.provider', 'local'));
 
-        return in_array($provider, ['deepseek', 'groq', 'openrouter', 'local', 'gemini', 'openai', 'rule_based'], true)
+        return in_array($provider, ['github', 'deepseek', 'groq', 'openrouter', 'local', 'gemini', 'openai', 'rule_based'], true)
             ? $provider
             : 'rule_based';
     }
@@ -155,9 +160,10 @@ class AiChatService
     private function configuredModel(string $provider): ?string
     {
         return match ($provider) {
+            'github' => (string) config('services.ai.github_model', 'openai/gpt-4o-mini'),
             'deepseek' => (string) config('services.ai.deepseek_model', 'deepseek-chat'),
             'groq' => (string) config('services.ai.groq_model', 'llama-3.3-70b-versatile'),
-            'openrouter' => (string) config('services.ai.openrouter_model', 'meta-llama/llama-3.3-70b-instruct:free'),
+            'openrouter' => (string) config('services.ai.openrouter_model', 'openrouter/free'),
             'local' => (string) config('services.ai.local_model', 'gemma-4-E4B_q4_0-it'),
             'gemini' => (string) config('services.ai.gemini_model', 'gemini-2.5-flash'),
             'openai' => (string) config('services.ai.openai_model', 'gpt-4o-mini'),
@@ -175,6 +181,7 @@ class AiChatService
     private function hasKey(string $provider): bool
     {
         $key = match ($provider) {
+            'github' => config('services.ai.github_models_token'),
             'deepseek' => config('services.ai.deepseek_api_key'),
             'groq' => config('services.ai.groq_api_key'),
             'openrouter' => config('services.ai.openrouter_api_key'),
@@ -192,7 +199,7 @@ class AiChatService
             return $this->hasLocalUrl();
         }
 
-        return in_array($provider, ['deepseek', 'groq', 'openrouter', 'gemini', 'openai'], true) && $this->hasKey($provider);
+        return in_array($provider, ['github', 'deepseek', 'groq', 'openrouter', 'gemini', 'openai'], true) && $this->hasKey($provider);
     }
 
     /**
@@ -274,6 +281,29 @@ class AiChatService
             'Upcoming Campus Events:',
             $eventLines,
         ]);
+    }
+
+    /**
+     * Call GitHub Models free OpenAI-compatible inference API (uses a GitHub PAT with models:read).
+     *
+     * @param  array<int, array{message: string, response: string}>  $history
+     * @return array<string, mixed>|null
+     */
+    private function callGitHubModels(string $systemPrompt, string $message, array $history): ?array
+    {
+        $token = (string) config('services.ai.github_models_token');
+        $model = (string) config('services.ai.github_model', 'openai/gpt-4o-mini');
+
+        return $this->callOpenAiCompatible(
+            url: 'https://models.github.ai/inference/chat/completions',
+            model: $model,
+            provider: 'github',
+            poweredBy: "GitHub Models ({$model})",
+            systemPrompt: $systemPrompt,
+            message: $message,
+            history: $history,
+            apiKey: $token,
+        );
     }
 
     /**
@@ -417,7 +447,15 @@ class AiChatService
             ]);
 
             if (! $response->successful()) {
-                Log::warning("{$provider} AI request failed", ['status' => $response->status()]);
+                $errDetail = (string) (data_get($response->json(), 'error.message')
+                    ?? data_get($response->json(), 'message')
+                    ?? '');
+                $shortErr = $errDetail !== '' ? ': '.mb_substr(trim($errDetail), 0, 80) : '';
+                $this->lastUpstreamError = "HTTP {$response->status()}{$shortErr}";
+                Log::warning("{$provider} AI request failed", [
+                    'status' => $response->status(),
+                    'detail' => $shortErr,
+                ]);
 
                 return null;
             }
@@ -482,6 +520,7 @@ class AiChatService
                 ]);
 
             if (! $response->successful()) {
+                $this->lastUpstreamError = "HTTP {$response->status()}";
                 Log::warning('Gemini API request failed', ['status' => $response->status()]);
 
                 return null;
@@ -542,6 +581,7 @@ class AiChatService
                 ]);
 
             if (! $response->successful()) {
+                $this->lastUpstreamError = "HTTP {$response->status()}";
                 Log::warning('OpenAI API request failed', ['status' => $response->status()]);
 
                 return null;
@@ -572,19 +612,74 @@ class AiChatService
         }
     }
 
-    private function ruleBasedResponse(string $message): string
+    private function ruleBasedResponse(User $user, string $message): string
     {
+        if (str_contains($message, 'event') || str_contains($message, 'activity') || str_contains($message, 'rsvp') || str_contains($message, 'upcoming')) {
+            $events = Event::query()
+                ->where('status', 'upcoming')
+                ->orderBy('date')
+                ->limit(5)
+                ->get(['title', 'date', 'location']);
+
+            if ($events->isNotEmpty()) {
+                $lines = $events->map(
+                    fn ($e) => "• {$e->title} — {$e->date?->toDateString()} at {$e->location}"
+                )->implode("\n");
+
+                return "Here are the upcoming campus events:\n{$lines}\n\nYou can RSVP directly from the Events section in CampusConnect.";
+            }
+
+            return 'Upcoming events are in the Events section. RSVP directly from the app!';
+        }
+
+        if (str_contains($message, 'announcement') || str_contains($message, 'news') || str_contains($message, 'notice') || str_contains($message, 'update')) {
+            $announcements = Announcement::query()
+                ->latest()
+                ->limit(5)
+                ->get(['title', 'category']);
+
+            if ($announcements->isNotEmpty()) {
+                $lines = $announcements->map(
+                    fn ($a) => "• [{$a->category}] {$a->title}"
+                )->implode("\n");
+
+                return "Latest campus announcements:\n{$lines}";
+            }
+
+            return 'Check the Announcements tab for the latest official campus notices.';
+        }
+
+        if (str_contains($message, 'schedule') || str_contains($message, 'class') || str_contains($message, 'room') || str_contains($message, 'subject')) {
+            $schedules = Schedule::query()
+                ->where('user_id', $user->id)
+                ->limit(5)
+                ->get(['day', 'time_start', 'time_end', 'subject_code', 'subject_name', 'room']);
+
+            if ($schedules->isNotEmpty()) {
+                $lines = $schedules->map(
+                    fn ($s) => "• {$s->day} {$s->time_start}–{$s->time_end}: {$s->subject_code} ({$s->room})"
+                )->implode("\n");
+
+                return "Here is your class schedule:\n{$lines}";
+            }
+
+            return 'View your class schedule in the Schedule tab of CampusConnect.';
+        }
+
+        if (str_contains($message, 'student') && (str_contains($message, 'how many') || str_contains($message, 'count') || str_contains($message, 'directory') || str_contains($message, 'list'))) {
+            $count = Student::count();
+
+            return "There are currently {$count} students registered in the CampusConnect directory. Open the Students tab to search, add, or edit records.";
+        }
+
         $rules = [
             [['enroll', 'enrollment'], 'Enrollment information is available from the registrar. Prepare your student ID, clearance, and course prospectus before registering.'],
-            [['schedule', 'class', 'room'], 'View your class schedule in the Schedule tab of CampusConnect.'],
-            [['event', 'activity'], 'Upcoming events are in the Events section. RSVP directly from the app!'],
-            [['announcement', 'news'], 'Check the Announcements tab for the latest official campus notices.'],
             [['scholarship', 'financial aid'], 'Contact the student services office for scholarship information.'],
             [['library', 'book'], 'Check the university library for current hours and borrowing rules.'],
             [['wifi', 'internet'], 'Contact the IT help desk for campus WiFi assistance.'],
             [['grade', 'gpa'], 'Check the student portal for your grades.'],
             [['study', 'exam', 'midterm'], 'Break your review into 45-minute focused blocks, summarize key concepts in your own words, and practice past problem sets.'],
-            [['hello', 'hi', 'hey'], 'Hello! Ask me about enrollment, schedules, events, announcements, scholarships, library, WiFi, grades, or study tips.'],
+            [['hello', 'hi', 'hey'], "Hello {$user->name}! Ask me about upcoming events, latest announcements, your class schedule, enrollment, scholarships, library, WiFi, or study tips."],
         ];
 
         foreach ($rules as [$keywords, $reply]) {
@@ -595,7 +690,7 @@ class AiChatService
             }
         }
 
-        return 'I did not understand that. Ask me about enrollment, schedules, events, announcements, scholarships, library, WiFi, grades, or study tips.';
+        return 'I can help with live campus events, announcements, your class schedule, enrollment, scholarships, library, WiFi, grades, or study tips. Try asking "What events are coming up?" or "Latest announcements".';
     }
 
     /** @return array<int, string> */

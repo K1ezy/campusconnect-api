@@ -239,6 +239,75 @@ class ChatbotAiTest extends TestCase
         ]);
     }
 
+    public function test_github_models_provider_works_and_saves_tokens(): void
+    {
+        config([
+            'services.ai.provider' => 'github',
+            'services.ai.github_models_token' => 'test-gh-token',
+            'services.ai.github_model' => 'openai/gpt-4o-mini',
+        ]);
+
+        Http::fake([
+            'models.github.ai/*' => Http::response([
+                'choices' => [[
+                    'message' => ['content' => 'GitHub Models says: Welcome to CampusConnect!'],
+                ]],
+                'usage' => ['total_tokens' => 48],
+            ], 200),
+        ]);
+
+        $student = User::factory()->create(['role' => 'student']);
+        Sanctum::actingAs($student, ['chatbot:use']);
+
+        $this->postJson('/api/v1/chatbot', [
+            'message' => 'Hello!',
+            'conversation_id' => 'gh-conv',
+        ])->assertOk()
+            ->assertJsonPath('data.provider', 'github')
+            ->assertJsonPath('data.tokens_used', 48)
+            ->assertJsonPath('data.bot_response', 'GitHub Models says: Welcome to CampusConnect!');
+    }
+
+    public function test_deepseek_402_surfaces_reason_and_returns_live_db_events(): void
+    {
+        config([
+            'services.ai.provider' => 'deepseek',
+            'services.ai.deepseek_api_key' => 'test-deepseek-key',
+        ]);
+
+        $faculty = User::factory()->create(['role' => 'faculty']);
+        $student = User::factory()->create(['role' => 'student']);
+        Event::create([
+            'user_id' => $faculty->id,
+            'title' => 'IT Summit 2025',
+            'description' => 'Tech talks',
+            'location' => 'Main Auditorium',
+            'date' => now()->addDays(10)->toDateString(),
+            'time_start' => '09:00:00',
+            'time_end' => '16:00:00',
+            'category' => 'Academic',
+            'status' => 'upcoming',
+            'capacity' => 100,
+            'is_free' => true,
+        ]);
+
+        Http::fake([
+            'api.deepseek.com/*' => Http::response([
+                'error' => ['message' => 'Insufficient Balance'],
+            ], 402),
+        ]);
+
+        Sanctum::actingAs($student, ['chatbot:use']);
+
+        $response = $this->postJson('/api/v1/chatbot', [
+            'message' => 'What about events',
+        ])->assertOk()
+            ->assertJsonPath('data.provider', 'rule_based');
+
+        $this->assertStringContainsString('IT Summit 2025', (string) $response->json('data.bot_response'));
+        $this->assertStringContainsString('HTTP 402', (string) $response->json('data.powered_by'));
+    }
+
     public function test_deepseek_provider_works_and_saves_tokens(): void
     {
         config([
