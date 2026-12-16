@@ -57,6 +57,38 @@ class AuthNotifier extends Notifier<AuthStatus> {
     }
   }
 
+  Future<void> register({
+    required String name,
+    required String email,
+    required String password,
+    required String passwordConfirmation,
+    String? studentId,
+  }) async {
+    try {
+      final payload = <String, dynamic>{
+        'name': name,
+        'email': email,
+        'password': password,
+        'password_confirmation': passwordConfirmation,
+        if (studentId != null && studentId.trim().isNotEmpty)
+          'student_id': studentId.trim(),
+      };
+      final response = await DioClient().dio.post(
+        ApiConstants.register,
+        data: payload,
+      );
+      final raw = Map<String, dynamic>.from(response.data as Map);
+      final data = raw['data'] is Map
+          ? Map<String, dynamic>.from(raw['data'] as Map)
+          : raw;
+      final token = data['token'] as String;
+      await _storage.write(key: 'auth_token', value: token);
+      state = AuthStatus.authenticated;
+    } on DioException catch (e) {
+      throw DioClient.extractAppException(e);
+    }
+  }
+
   Future<void> logout() async {
     try {
       await DioClient().dio.post(ApiConstants.logout);

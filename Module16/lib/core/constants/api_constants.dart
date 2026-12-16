@@ -13,8 +13,10 @@ class ApiConstants {
 
   // Auth endpoints (Module 12/14 Sanctum API)
   static const String login = '/v1/auth/login';
+  static const String register = '/v1/auth/register';
   static const String logout = '/v1/auth/logout';
   static const String me = '/v1/auth/me';
+  static const String health = '/v1/health';
 
   // AI Assistant endpoints (Module 16 — server-proxied, no API keys in client)
   static const String chatbot = '/v1/chatbot';

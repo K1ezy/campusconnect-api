@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 
 import '../../core/errors/app_exception.dart';
+import '../../core/network/dio_client.dart';
 import 'auth_provider.dart';
 
 class LoginScreen extends ConsumerStatefulWidget {
@@ -46,6 +48,111 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     }
   }
 
+  Future<void> _openServerDialog() async {
+    final urlCtrl = TextEditingController(text: DioClient().currentBaseUrl);
+    String? statusMsg;
+    bool isSuccess = false;
+    bool isTesting = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          title: const Text('Server URL'),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              const Text(
+                'Enter your PC’s LAN IP and port (e.g. http://192.168.1.36:8000/api).',
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: urlCtrl,
+                keyboardType: TextInputType.url,
+                decoration: const InputDecoration(
+                  labelText: 'API Base URL',
+                  hintText: 'http://192.168.1.36:8000/api',
+                  border: OutlineInputBorder(),
+                  isDense: true,
+                ),
+              ),
+              const SizedBox(height: 12),
+              OutlinedButton.icon(
+                onPressed: isTesting
+                    ? null
+                    : () async {
+                        setDialogState(() {
+                          isTesting = true;
+                          statusMsg = null;
+                        });
+                        try {
+                          await DioClient().checkHealth(
+                            overrideBaseUrl: urlCtrl.text,
+                          );
+                          setDialogState(() {
+                            isSuccess = true;
+                            statusMsg = 'Connected! Server is reachable.';
+                          });
+                        } catch (e) {
+                          setDialogState(() {
+                            isSuccess = false;
+                            statusMsg = e.toString();
+                          });
+                        } finally {
+                          setDialogState(() => isTesting = false);
+                        }
+                      },
+                icon: isTesting
+                    ? const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.wifi_tethering),
+                label: const Text('Test Connection'),
+              ),
+              if (statusMsg != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  statusMsg!,
+                  style: TextStyle(
+                    fontSize: 12,
+                    color: isSuccess ? Colors.green.shade700 : Colors.red,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () async {
+                await DioClient().resetBaseUrl();
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Reset'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                await DioClient().setBaseUrl(urlCtrl.text);
+                if (ctx.mounted) Navigator.pop(ctx);
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    urlCtrl.dispose();
+    if (mounted) setState(() {});
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -76,7 +183,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                     ),
                     const SizedBox(height: 4),
                     const Text(
-                      'Sign in to manage students',
+                      'Sign in to CampusConnect',
                       textAlign: TextAlign.center,
                       style: TextStyle(color: Colors.grey),
                     ),
@@ -148,6 +255,42 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                               ),
                             )
                           : const Text('Log In'),
+                    ),
+                    const SizedBox(height: 12),
+                    OutlinedButton(
+                      onPressed:
+                          _isLoading ? null : () => context.push('/register'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                      ),
+                      child: const Text("Don't have an account? Sign Up"),
+                    ),
+                    const SizedBox(height: 24),
+                    const Divider(),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        const Icon(
+                          Icons.dns_outlined,
+                          size: 16,
+                          color: Colors.grey,
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            DioClient().currentBaseUrl,
+                            style: const TextStyle(
+                              fontSize: 12,
+                              color: Colors.grey,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _openServerDialog,
+                          child: const Text('Configure Server'),
+                        ),
+                      ],
                     ),
                   ],
                 ),

@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import '../features/ai_chat/presentation/screens/ai_chat_screen.dart';
 import '../features/auth/auth_provider.dart';
 import '../features/auth/login_screen.dart';
+import '../features/auth/register_screen.dart';
 import '../features/students/presentation/providers/student_provider.dart';
 import '../features/students/presentation/screens/student_detail_screen.dart';
 import '../features/students/presentation/screens/student_form_screen.dart';
@@ -17,14 +18,15 @@ final routerProvider = Provider<GoRouter>((ref) {
   return GoRouter(
     initialLocation: '/students',
     redirect: (context, state) {
-      final isLogin = state.matchedLocation == '/login';
+      final isAuthRoute = state.matchedLocation == '/login' ||
+          state.matchedLocation == '/register';
       if (authStatus == AuthStatus.unknown) {
         return null;
       }
       if (authStatus == AuthStatus.unauthenticated) {
-        return isLogin ? null : '/login';
+        return isAuthRoute ? null : '/login';
       }
-      if (authStatus == AuthStatus.authenticated && isLogin) {
+      if (authStatus == AuthStatus.authenticated && isAuthRoute) {
         return '/students';
       }
       return null;
@@ -33,6 +35,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(
         path: '/login',
         builder: (_, __) => const LoginScreen(),
+      ),
+      GoRoute(
+        path: '/register',
+        builder: (_, __) => const RegisterScreen(),
       ),
       ShellRoute(
         builder: (context, state, child) {
