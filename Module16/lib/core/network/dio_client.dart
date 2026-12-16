@@ -67,8 +67,8 @@ class DioClient {
     final probe = Dio(
       BaseOptions(
         baseUrl: target,
-        connectTimeout: const Duration(seconds: 5),
-        receiveTimeout: const Duration(seconds: 5),
+        connectTimeout: const Duration(seconds: 45),
+        receiveTimeout: const Duration(seconds: 45),
         headers: const {'Accept': 'application/json'},
       ),
     );
@@ -83,8 +83,8 @@ class DioClient {
     final dio = Dio(
       BaseOptions(
         baseUrl: ApiConstants.baseUrl,
-        connectTimeout: const Duration(seconds: 10),
-        receiveTimeout: const Duration(seconds: 15),
+        connectTimeout: const Duration(seconds: 45),
+        receiveTimeout: const Duration(seconds: 60),
         headers: {
           'Accept': 'application/json',
           'Content-Type': 'application/json',
@@ -144,11 +144,11 @@ class DioClient {
       case DioExceptionType.receiveTimeout:
       case DioExceptionType.sendTimeout:
         return NetworkException(
-          'Timed out connecting to $server. Make sure Laravel is running on port 8000 and your phone is on the same Wi-Fi.',
+          'Timed out connecting to $server. If using Render free tier, wait ~30s for the server to wake up and retry; otherwise check that your server is running.',
         );
       case DioExceptionType.connectionError:
         return NetworkException(
-          'Cannot reach server ($server). Make sure Laravel is running (php -S 0.0.0.0:8000), port 8000 is allowed in Windows Firewall, and your phone is on the same Wi-Fi.',
+          'Cannot reach server ($server). Check the Server URL, internet/Wi-Fi connection, or wait ~30s if Render free tier is waking up.',
         );
       case DioExceptionType.badResponse:
         final status = e.response?.statusCode ?? 0;

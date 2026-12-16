@@ -36,7 +36,11 @@ return [
     ],
 
     'ai' => [
-        'provider' => env('AI_PROVIDER', 'local'), // local | gemini | openai | rule_based
+        'provider' => env('AI_PROVIDER', 'local'), // groq | openrouter | local | gemini | openai | rule_based
+        'groq_api_key' => env('GROQ_API_KEY'),
+        'groq_model' => env('GROQ_MODEL', 'llama-3.3-70b-versatile'),
+        'openrouter_api_key' => env('OPENROUTER_API_KEY'),
+        'openrouter_model' => env('OPENROUTER_MODEL', 'meta-llama/llama-3.3-70b-instruct:free'),
         'local_url' => env('LOCAL_AI_URL', 'http://127.0.0.1:8091/v1/chat/completions'),
         'local_model' => env('LOCAL_AI_MODEL', 'gemma-4-E4B_q4_0-it'),
         'gemini_api_key' => env('GEMINI_API_KEY'),

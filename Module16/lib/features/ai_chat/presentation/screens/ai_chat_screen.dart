@@ -98,6 +98,8 @@ class _AiChatScreenState extends ConsumerState<AiChatScreen> {
     if (info == null) return 'Connecting...';
     if (!info.liveAiEnabled) return 'Rule-based fallback';
     final name = switch (info.provider) {
+      'groq' => 'Groq',
+      'openrouter' => 'OpenRouter',
       'local' => 'Local Gemma 4',
       'gemini' => 'Gemini',
       _ => 'OpenAI',

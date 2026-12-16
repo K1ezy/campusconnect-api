@@ -87,6 +87,20 @@ class AiChatService
         $provider = $this->configuredProvider();
         $systemPrompt = $this->buildSystemPrompt($user);
 
+        if ($provider === 'groq' && $this->hasKey('groq')) {
+            $result = $this->callGroq($systemPrompt, $message, $history);
+            if ($result !== null) {
+                return $result;
+            }
+        }
+
+        if ($provider === 'openrouter' && $this->hasKey('openrouter')) {
+            $result = $this->callOpenRouter($systemPrompt, $message, $history);
+            if ($result !== null) {
+                return $result;
+            }
+        }
+
         if ($provider === 'local' && $this->hasLocalUrl()) {
             $result = $this->callLocalGemma($systemPrompt, $message, $history);
             if ($result !== null) {
@@ -114,7 +128,7 @@ class AiChatService
             'reply' => $this->ruleBasedResponse($normalized),
             'provider' => 'rule_based',
             'model' => null,
-            'powered_by' => 'Rule-based fallback (start local Gemma 4 or set GEMINI_API_KEY / OPENAI_API_KEY)',
+            'powered_by' => 'Rule-based fallback (set GROQ_API_KEY, OPENROUTER_API_KEY, or start local Gemma 4)',
             'tokens_used' => null,
             'blocked' => false,
             'suggestions' => $this->suggestions($normalized),
@@ -126,7 +140,7 @@ class AiChatService
     {
         $provider = strtolower((string) config('services.ai.provider', 'local'));
 
-        return in_array($provider, ['local', 'gemini', 'openai', 'rule_based'], true)
+        return in_array($provider, ['groq', 'openrouter', 'local', 'gemini', 'openai', 'rule_based'], true)
             ? $provider
             : 'rule_based';
     }
@@ -134,6 +148,8 @@ class AiChatService
     private function configuredModel(string $provider): ?string
     {
         return match ($provider) {
+            'groq' => (string) config('services.ai.groq_model', 'llama-3.3-70b-versatile'),
+            'openrouter' => (string) config('services.ai.openrouter_model', 'meta-llama/llama-3.3-70b-instruct:free'),
             'local' => (string) config('services.ai.local_model', 'gemma-4-E4B_q4_0-it'),
             'gemini' => (string) config('services.ai.gemini_model', 'gemini-2.5-flash'),
             'openai' => (string) config('services.ai.openai_model', 'gpt-4o-mini'),
@@ -151,6 +167,8 @@ class AiChatService
     private function hasKey(string $provider): bool
     {
         $key = match ($provider) {
+            'groq' => config('services.ai.groq_api_key'),
+            'openrouter' => config('services.ai.openrouter_api_key'),
             'gemini' => config('services.ai.gemini_api_key'),
             'openai' => config('services.ai.openai_api_key'),
             default => null,
@@ -165,7 +183,7 @@ class AiChatService
             return $this->hasLocalUrl();
         }
 
-        return in_array($provider, ['gemini', 'openai'], true) && $this->hasKey($provider);
+        return in_array($provider, ['groq', 'openrouter', 'gemini', 'openai'], true) && $this->hasKey($provider);
     }
 
     /**
@@ -250,6 +268,56 @@ class AiChatService
     }
 
     /**
+     * Call Groq's free OpenAI-compatible Chat Completions API.
+     *
+     * @param  array<int, array{message: string, response: string}>  $history
+     * @return array<string, mixed>|null
+     */
+    private function callGroq(string $systemPrompt, string $message, array $history): ?array
+    {
+        $apiKey = (string) config('services.ai.groq_api_key');
+        $model = (string) config('services.ai.groq_model', 'llama-3.3-70b-versatile');
+
+        return $this->callOpenAiCompatible(
+            url: 'https://api.groq.com/openai/v1/chat/completions',
+            model: $model,
+            provider: 'groq',
+            poweredBy: "Groq ({$model})",
+            systemPrompt: $systemPrompt,
+            message: $message,
+            history: $history,
+            apiKey: $apiKey,
+        );
+    }
+
+    /**
+     * Call OpenRouter's free OpenAI-compatible Chat Completions API.
+     *
+     * @param  array<int, array{message: string, response: string}>  $history
+     * @return array<string, mixed>|null
+     */
+    private function callOpenRouter(string $systemPrompt, string $message, array $history): ?array
+    {
+        $apiKey = (string) config('services.ai.openrouter_api_key');
+        $model = (string) config('services.ai.openrouter_model', 'meta-llama/llama-3.3-70b-instruct:free');
+
+        return $this->callOpenAiCompatible(
+            url: 'https://openrouter.ai/api/v1/chat/completions',
+            model: $model,
+            provider: 'openrouter',
+            poweredBy: "OpenRouter ({$model})",
+            systemPrompt: $systemPrompt,
+            message: $message,
+            history: $history,
+            apiKey: $apiKey,
+            extraHeaders: [
+                'HTTP-Referer' => (string) config('app.url', 'https://campusconnect.app'),
+                'X-Title' => 'CampusConnect',
+            ],
+        );
+    }
+
+    /**
      * Call a local OpenAI-compatible server (e.g. llama-server running Gemma 4).
      *
      * @param  array<int, array{message: string, response: string}>  $history
@@ -259,6 +327,36 @@ class AiChatService
     {
         $url = (string) config('services.ai.local_url', 'http://127.0.0.1:8091/v1/chat/completions');
         $model = (string) config('services.ai.local_model', 'gemma-4-E4B_q4_0-it');
+
+        return $this->callOpenAiCompatible(
+            url: $url,
+            model: $model,
+            provider: 'local',
+            poweredBy: "Local Gemma 4 ({$model})",
+            systemPrompt: $systemPrompt,
+            message: $message,
+            history: $history,
+        );
+    }
+
+    /**
+     * Shared helper for OpenAI-compatible Chat Completions endpoints (Groq, OpenRouter, Local Gemma 4, OpenAI).
+     *
+     * @param  array<int, array{message: string, response: string}>  $history
+     * @param  array<string, string>  $extraHeaders
+     * @return array<string, mixed>|null
+     */
+    private function callOpenAiCompatible(
+        string $url,
+        string $model,
+        string $provider,
+        string $poweredBy,
+        string $systemPrompt,
+        string $message,
+        array $history,
+        ?string $apiKey = null,
+        array $extraHeaders = [],
+    ): ?array {
         $timeout = (int) config('services.ai.timeout', 60);
 
         $messages = [
@@ -271,17 +369,23 @@ class AiChatService
         $messages[] = ['role' => 'user', 'content' => $message];
 
         try {
-            $response = Http::timeout($timeout)
-                ->acceptJson()
-                ->post($url, [
-                    'model' => $model,
-                    'messages' => $messages,
-                    'temperature' => 0.4,
-                    'max_tokens' => 512,
-                ]);
+            $client = Http::timeout($timeout)->acceptJson();
+            if ($apiKey !== null && trim($apiKey) !== '') {
+                $client = $client->withToken($apiKey);
+            }
+            if ($extraHeaders !== []) {
+                $client = $client->withHeaders($extraHeaders);
+            }
+
+            $response = $client->post($url, [
+                'model' => $model,
+                'messages' => $messages,
+                'temperature' => 0.4,
+                'max_tokens' => 512,
+            ]);
 
             if (! $response->successful()) {
-                Log::warning('Local AI server request failed', ['status' => $response->status()]);
+                Log::warning("{$provider} AI request failed", ['status' => $response->status()]);
 
                 return null;
             }
@@ -296,16 +400,16 @@ class AiChatService
 
             return [
                 'reply' => trim($text),
-                'provider' => 'local',
+                'provider' => $provider,
                 'model' => $model,
-                'powered_by' => "Local Gemma 4 ({$model})",
+                'powered_by' => $poweredBy,
                 'tokens_used' => is_numeric($tokens) ? (int) $tokens : null,
                 'blocked' => false,
                 'suggestions' => $this->suggestions(strtolower($message)),
                 'ai_disclaimer' => self::DISCLAIMER,
             ];
         } catch (Throwable $e) {
-            Log::warning('Local AI server unavailable', ['error' => $e->getMessage()]);
+            Log::warning("{$provider} AI exception", ['error' => $e->getMessage()]);
 
             return null;
         }

@@ -239,6 +239,67 @@ class ChatbotAiTest extends TestCase
         ]);
     }
 
+    public function test_groq_provider_works_and_saves_tokens(): void
+    {
+        config([
+            'services.ai.provider' => 'groq',
+            'services.ai.groq_api_key' => 'test-groq-key',
+            'services.ai.groq_model' => 'llama-3.3-70b-versatile',
+        ]);
+
+        Http::fake([
+            'api.groq.com/*' => Http::response([
+                'choices' => [[
+                    'message' => ['content' => 'Groq says: Check the Events tab to RSVP!'],
+                ]],
+                'usage' => ['total_tokens' => 65],
+            ], 200),
+        ]);
+
+        $student = User::factory()->create(['role' => 'student']);
+        Sanctum::actingAs($student, ['chatbot:use']);
+
+        $this->postJson('/api/v1/chatbot', [
+            'message' => 'How do I RSVP?',
+            'conversation_id' => 'groq-conv',
+        ])->assertOk()
+            ->assertJsonPath('data.provider', 'groq')
+            ->assertJsonPath('data.model', 'llama-3.3-70b-versatile')
+            ->assertJsonPath('data.tokens_used', 65)
+            ->assertJsonPath('data.bot_response', 'Groq says: Check the Events tab to RSVP!');
+
+        Http::assertSent(fn ($req) => $req->hasHeader('Authorization', 'Bearer test-groq-key'));
+    }
+
+    public function test_openrouter_provider_works_and_saves_tokens(): void
+    {
+        config([
+            'services.ai.provider' => 'openrouter',
+            'services.ai.openrouter_api_key' => 'test-or-key',
+            'services.ai.openrouter_model' => 'meta-llama/llama-3.3-70b-instruct:free',
+        ]);
+
+        Http::fake([
+            'openrouter.ai/*' => Http::response([
+                'choices' => [[
+                    'message' => ['content' => 'OpenRouter says: Enrollment opens Monday!'],
+                ]],
+                'usage' => ['total_tokens' => 54],
+            ], 200),
+        ]);
+
+        $student = User::factory()->create(['role' => 'student']);
+        Sanctum::actingAs($student, ['chatbot:use']);
+
+        $this->postJson('/api/v1/chatbot', [
+            'message' => 'When is enrollment?',
+            'conversation_id' => 'or-conv',
+        ])->assertOk()
+            ->assertJsonPath('data.provider', 'openrouter')
+            ->assertJsonPath('data.tokens_used', 54)
+            ->assertJsonPath('data.bot_response', 'OpenRouter says: Enrollment opens Monday!');
+    }
+
     public function test_clear_conversation_only_deletes_authenticated_users_messages(): void
     {
         $student = User::factory()->create(['role' => 'student']);

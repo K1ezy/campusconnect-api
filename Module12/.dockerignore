@@ -1,0 +1,10 @@
+vendor/
+node_modules/
+.env
+.phpunit.result.cache
+storage/logs/*
+tests/
+bruno/
+*.postman_collection.json
+start-gemma4.ps1
+STUDENT_WORKBOOK_MODULE11.md
