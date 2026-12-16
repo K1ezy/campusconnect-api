@@ -40,12 +40,10 @@ services:
       - key: MYSQL_ATTR_SSL_CA
         value: /etc/ssl/certs/ca-certificates.crt
       - key: AI_PROVIDER
-        value: groq
-      - key: GROQ_API_KEY
+        value: deepseek
+      - key: DEEPSEEK_API_KEY
         sync: false
-      - key: GROQ_MODEL
-        value: llama-3.3-70b-versatile
-      - key: OPENROUTER_API_KEY
-        sync: false
+      - key: DEEPSEEK_MODEL
+        value: deepseek-chat
       - key: AI_TIMEOUT
         value: "30"

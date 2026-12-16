@@ -36,7 +36,9 @@ return [
     ],
 
     'ai' => [
-        'provider' => env('AI_PROVIDER', 'local'), // groq | openrouter | local | gemini | openai | rule_based
+        'provider' => env('AI_PROVIDER', 'local'), // deepseek | groq | openrouter | local | gemini | openai | rule_based
+        'deepseek_api_key' => env('DEEPSEEK_API_KEY'),
+        'deepseek_model' => env('DEEPSEEK_MODEL', 'deepseek-chat'),
         'groq_api_key' => env('GROQ_API_KEY'),
         'groq_model' => env('GROQ_MODEL', 'llama-3.3-70b-versatile'),
         'openrouter_api_key' => env('OPENROUTER_API_KEY'),

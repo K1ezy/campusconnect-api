@@ -87,6 +87,13 @@ class AiChatService
         $provider = $this->configuredProvider();
         $systemPrompt = $this->buildSystemPrompt($user);
 
+        if ($provider === 'deepseek' && $this->hasKey('deepseek')) {
+            $result = $this->callDeepSeek($systemPrompt, $message, $history);
+            if ($result !== null) {
+                return $result;
+            }
+        }
+
         if ($provider === 'groq' && $this->hasKey('groq')) {
             $result = $this->callGroq($systemPrompt, $message, $history);
             if ($result !== null) {
@@ -128,7 +135,7 @@ class AiChatService
             'reply' => $this->ruleBasedResponse($normalized),
             'provider' => 'rule_based',
             'model' => null,
-            'powered_by' => 'Rule-based fallback (set GROQ_API_KEY, OPENROUTER_API_KEY, or start local Gemma 4)',
+            'powered_by' => 'Rule-based fallback (set DEEPSEEK_API_KEY, GROQ_API_KEY, OPENROUTER_API_KEY, or start local Gemma 4)',
             'tokens_used' => null,
             'blocked' => false,
             'suggestions' => $this->suggestions($normalized),
@@ -140,7 +147,7 @@ class AiChatService
     {
         $provider = strtolower((string) config('services.ai.provider', 'local'));
 
-        return in_array($provider, ['groq', 'openrouter', 'local', 'gemini', 'openai', 'rule_based'], true)
+        return in_array($provider, ['deepseek', 'groq', 'openrouter', 'local', 'gemini', 'openai', 'rule_based'], true)
             ? $provider
             : 'rule_based';
     }
@@ -148,6 +155,7 @@ class AiChatService
     private function configuredModel(string $provider): ?string
     {
         return match ($provider) {
+            'deepseek' => (string) config('services.ai.deepseek_model', 'deepseek-chat'),
             'groq' => (string) config('services.ai.groq_model', 'llama-3.3-70b-versatile'),
             'openrouter' => (string) config('services.ai.openrouter_model', 'meta-llama/llama-3.3-70b-instruct:free'),
             'local' => (string) config('services.ai.local_model', 'gemma-4-E4B_q4_0-it'),
@@ -167,6 +175,7 @@ class AiChatService
     private function hasKey(string $provider): bool
     {
         $key = match ($provider) {
+            'deepseek' => config('services.ai.deepseek_api_key'),
             'groq' => config('services.ai.groq_api_key'),
             'openrouter' => config('services.ai.openrouter_api_key'),
             'gemini' => config('services.ai.gemini_api_key'),
@@ -183,7 +192,7 @@ class AiChatService
             return $this->hasLocalUrl();
         }
 
-        return in_array($provider, ['groq', 'openrouter', 'gemini', 'openai'], true) && $this->hasKey($provider);
+        return in_array($provider, ['deepseek', 'groq', 'openrouter', 'gemini', 'openai'], true) && $this->hasKey($provider);
     }
 
     /**
@@ -265,6 +274,29 @@ class AiChatService
             'Upcoming Campus Events:',
             $eventLines,
         ]);
+    }
+
+    /**
+     * Call DeepSeek's OpenAI-compatible Chat Completions API.
+     *
+     * @param  array<int, array{message: string, response: string}>  $history
+     * @return array<string, mixed>|null
+     */
+    private function callDeepSeek(string $systemPrompt, string $message, array $history): ?array
+    {
+        $apiKey = (string) config('services.ai.deepseek_api_key');
+        $model = (string) config('services.ai.deepseek_model', 'deepseek-chat');
+
+        return $this->callOpenAiCompatible(
+            url: 'https://api.deepseek.com/chat/completions',
+            model: $model,
+            provider: 'deepseek',
+            poweredBy: "DeepSeek ({$model})",
+            systemPrompt: $systemPrompt,
+            message: $message,
+            history: $history,
+            apiKey: $apiKey,
+        );
     }
 
     /**

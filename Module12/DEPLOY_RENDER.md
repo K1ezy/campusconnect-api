@@ -19,14 +19,13 @@ Follow these 4 steps to make **CampusConnect** 100% cloud-hosted and independent
 
 ---
 
-## Step 2 — Get a Free AI API Key (No Google AI Studio Needed)
+## Step 2 — Get an AI API Key (DeepSeek / Groq / OpenRouter)
 
-- **Option A — Groq (Recommended, fastest):**
-  1. Sign up free at https://console.groq.com/keys (no credit card).
-  2. Create an API key and save it for `GROQ_API_KEY` (`AI_PROVIDER=groq`, `GROQ_MODEL=llama-3.3-70b-versatile`).
-- **Option B — OpenRouter (Free models):**
-  1. Sign up free at https://openrouter.ai/keys.
-  2. Set `AI_PROVIDER=openrouter` and `OPENROUTER_API_KEY=<your-key>`.
+- **Option A — DeepSeek (Default in `render.yaml`):**
+  1. Create an API key at https://platform.deepseek.com/api_keys.
+  2. Paste it into `DEEPSEEK_API_KEY` on Render (`AI_PROVIDER=deepseek`, `DEEPSEEK_MODEL=deepseek-chat`).
+- **Option B — Groq or OpenRouter (Free tiers):**
+  - Switch `AI_PROVIDER=groq` + `GROQ_API_KEY`, or `AI_PROVIDER=openrouter` + `OPENROUTER_API_KEY` in Render’s Environment tab.
 
 ---
 

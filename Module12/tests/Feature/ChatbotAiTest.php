@@ -239,6 +239,38 @@ class ChatbotAiTest extends TestCase
         ]);
     }
 
+    public function test_deepseek_provider_works_and_saves_tokens(): void
+    {
+        config([
+            'services.ai.provider' => 'deepseek',
+            'services.ai.deepseek_api_key' => 'test-deepseek-key',
+            'services.ai.deepseek_model' => 'deepseek-chat',
+        ]);
+
+        Http::fake([
+            'api.deepseek.com/*' => Http::response([
+                'choices' => [[
+                    'message' => ['content' => 'DeepSeek says: Foundation Week is coming up!'],
+                ]],
+                'usage' => ['total_tokens' => 71],
+            ], 200),
+        ]);
+
+        $student = User::factory()->create(['role' => 'student']);
+        Sanctum::actingAs($student, ['chatbot:use']);
+
+        $this->postJson('/api/v1/chatbot', [
+            'message' => 'What events are coming up?',
+            'conversation_id' => 'deepseek-conv',
+        ])->assertOk()
+            ->assertJsonPath('data.provider', 'deepseek')
+            ->assertJsonPath('data.model', 'deepseek-chat')
+            ->assertJsonPath('data.tokens_used', 71)
+            ->assertJsonPath('data.bot_response', 'DeepSeek says: Foundation Week is coming up!');
+
+        Http::assertSent(fn ($req) => $req->hasHeader('Authorization', 'Bearer test-deepseek-key'));
+    }
+
     public function test_groq_provider_works_and_saves_tokens(): void
     {
         config([
