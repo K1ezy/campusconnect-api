@@ -108,6 +108,35 @@ class EventTest extends TestCase
             ]);
     }
 
+    public function test_events_index_includes_per_user_has_rsvped_flag(): void
+    {
+        $organizer = User::factory()->create(['role' => 'faculty']);
+        $student = User::factory()->create(['role' => 'student']);
+
+        $event = Event::create([
+            'user_id' => $organizer->id,
+            'title' => 'AI Workshop',
+            'description' => 'Hands-on session',
+            'location' => 'CITE Lab',
+            'date' => now()->addDays(7)->toDateString(),
+            'time_start' => '09:00:00',
+            'time_end' => '11:00:00',
+            'category' => 'Academic',
+            'capacity' => 50,
+        ]);
+
+        $this->actingAs($student)->getJson('/api/v1/events')
+            ->assertOk()
+            ->assertJsonPath('data.0.has_rsvped', false);
+
+        $this->actingAs($student)->postJson('/api/v1/events/'.$event->id.'/rsvp')
+            ->assertCreated();
+
+        $this->actingAs($student)->getJson('/api/v1/events')
+            ->assertOk()
+            ->assertJsonPath('data.0.has_rsvped', true);
+    }
+
     public function test_rsvp_fails_when_capacity_is_full(): void
     {
         $organizer = User::factory()->create();

@@ -39,6 +39,14 @@ class EventController extends Controller
 
         $events = $query->orderBy('date')->orderBy('time_start')->get();
 
+        $userId = $request->user()?->id;
+        $userRsvpIds = $userId
+            ? EventRsvp::where('user_id', $userId)->pluck('event_id')->all()
+            : [];
+        foreach ($events as $event) {
+            $event->setAttribute('has_rsvped', in_array($event->id, $userRsvpIds, true));
+        }
+
         return $this->successResponse($events, 'Events retrieved successfully.');
     }
 

@@ -11,6 +11,13 @@ class ApiConstants {
   static const String students = '/students';
   static String student(int id) => '/students/$id';
 
+  // Announcements & Events endpoints (Module 12 / Module 16 RBAC)
+  static const String announcements = '/v1/announcements';
+  static String announcement(int id) => '/v1/announcements/$id';
+  static const String events = '/v1/events';
+  static String event(int id) => '/v1/events/$id';
+  static String eventRsvp(int id) => '/v1/events/$id/rsvp';
+
   // Auth endpoints (Module 12/14 Sanctum API)
   static const String login = '/v1/auth/login';
   static const String register = '/v1/auth/register';

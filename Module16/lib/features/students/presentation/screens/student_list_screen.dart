@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 
 import '../../../../shared/widgets/empty_state.dart';
 import '../../../../shared/widgets/loading_shimmer.dart';
+import '../../../../shared/widgets/role_badge.dart';
 import '../../../auth/auth_provider.dart';
 import '../../domain/entities/student.dart';
 import '../providers/student_provider.dart';
@@ -105,11 +106,16 @@ class _StudentListScreenState extends ConsumerState<StudentListScreen> {
   @override
   Widget build(BuildContext context) {
     final state = ref.watch(studentListProvider);
+    final user = ref.watch(currentUserProvider);
 
     return Scaffold(
       appBar: AppBar(
         title: const Text('Students'),
         actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 4),
+            child: Center(child: RoleBadge(user: user)),
+          ),
           IconButton(
             tooltip: 'Log Out',
             icon: const Icon(Icons.logout),

@@ -510,7 +510,7 @@ class ChatbotAiTest extends TestCase
             $systemText = (string) data_get($request->data(), 'messages.0.content');
 
             return str_contains($systemText, 'POST /api/v1/events/{id}/rsvp')
-                && str_contains($systemText, 'Students and AI Assistant tabs');
+                && str_contains($systemText, 'Events tab');
         });
 
         // Markdown bold markers stripped for Flutter plain Text bubbles.

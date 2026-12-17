@@ -11,9 +11,10 @@ const types = {
   '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf',
 };
 const routes = {
-  GET: /^\/api\/(students|v1\/(health|auth\/me|chatbot\/(info|history)))$/,
-  POST: /^\/api\/v1\/(auth\/(login|register|logout)|chatbot)$/,
-  DELETE: /^\/api\/v1\/chatbot\/history\/[\w.-]+$/,
+  GET: /^\/api\/(students(\/\d+)?|v1\/(health|auth\/me|announcements(\/\d+)?|events(\/\d+)?|chatbot\/(info|history)))$/,
+  POST: /^\/api\/(students|v1\/(auth\/(login|register|logout)|announcements|events(\/\d+\/rsvp)?|chatbot))$/,
+  PUT: /^\/api\/(students\/\d+|v1\/(announcements\/\d+|events\/\d+))$/,
+  DELETE: /^\/api\/(students\/\d+|v1\/(announcements\/\d+|events\/\d+|chatbot\/history\/[\w.-]+))$/,
 };
 
 let pending = 0;
@@ -24,12 +25,12 @@ async function forward(req, res) {
     const headers = { Accept: 'application/json', 'Content-Type': 'application/json' };
     if (req.headers.authorization) headers.Authorization = req.headers.authorization;
     let body;
-    if (req.method === 'POST') {
+    if (req.method === 'POST' || req.method === 'PUT') {
       const chunks = [];
       let size = 0;
       for await (const chunk of req) {
         size += chunk.length;
-        if (size > 16384) return res.writeHead(413).end();
+        if (size > 32768) return res.writeHead(413).end();
         chunks.push(chunk);
       }
       body = Buffer.concat(chunks);
@@ -37,6 +38,10 @@ async function forward(req, res) {
     const response = await fetch('http://127.0.0.1:8177' + req.url, {
       method: req.method, headers, body, redirect: 'error', signal: AbortSignal.timeout(45000),
     });
+    if (response.status === 204) {
+      res.writeHead(204, { 'Cache-Control': 'no-store' });
+      return res.end();
+    }
     const data = await response.json();
     res.writeHead(response.status, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
     res.end(JSON.stringify(data));

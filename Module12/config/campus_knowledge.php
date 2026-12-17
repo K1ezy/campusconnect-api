@@ -3,16 +3,16 @@
 return [
     'app_overview' => implode("\n", [
         'CampusConnect is the official NEMSU student portal and mobile/web application.',
-        'Current Module 16 client tabs: Students (search, pagination, create/view/edit/delete student records with Hive offline cache) and AI Assistant (this chat with server-proxied AI, prompt templates, conversation history, and safety guardrails).',
-        'Full CampusConnect backend API & Module 14 client also support Announcements, Events + RSVP, Class Schedules, Notifications, and Account/Profile management.',
+        'Current Module 16 client has 5 tabs: Home (role-aware dashboard), Announcements (read for all; Create/Edit/Delete for Admin only), Events (read & direct in-app RSVP for all; Create/Edit/Delete for Admin & Faculty), Students (search, pagination, CRUD with Hive offline cache), and AI Assistant (server-proxied AI with conversation history and safety guardrails).',
+        'Full CampusConnect backend API & Module 14 client also support Class Schedules, Notifications, and Account/Profile management.',
     ]),
 
     'rsvp_help' => implode("\n", [
         'How Event RSVP works in CampusConnect:',
-        '- Requires signing in with a student/faculty/admin account (Sanctum token with events:rsvp permission).',
-        '- Backend endpoint: POST /api/v1/events/{id}/rsvp (available via the Events screen in the full Module 14 client or API clients like Bruno/Postman).',
+        '- Open the Events tab in the app, find an upcoming event, and tap the RSVP button (or call POST /api/v1/events/{id}/rsvp via API).',
+        '- Requires signing in with a student, faculty, or admin account (Sanctum token with events:rsvp permission).',
         '- Rules enforced automatically by the server: one RSVP per user per event (duplicate returns 409), available seat capacity check (full event returns 409), and registration deadline check (closed event returns 422).',
-        '- Important UI note: the current Module 16 mobile/web client only shows the Students and AI Assistant tabs and does not have an in-app Events/RSVP button yet.',
+        '- Admin and Faculty can create, edit, and delete events directly from the Events tab; all signed-in users can browse events and RSVP.',
     ]),
 
     'students_crud' => implode("\n", [
