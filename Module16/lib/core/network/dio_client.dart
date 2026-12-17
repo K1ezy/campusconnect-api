@@ -10,7 +10,8 @@ class DioClient {
   factory DioClient() => _instance;
 
   static const _storage = FlutterSecureStorage();
-  static const _baseUrlKey = 'custom_base_url';
+  static const _baseUrlKey = 'custom_base_url_${ApiConstants.baseUrl}';
+  String get tokenKey => 'auth_token_$currentBaseUrl';
   late final Dio _dio = _buildDio();
 
   Dio get dio => _dio;
@@ -95,7 +96,7 @@ class DioClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
-          final token = await _storage.read(key: 'auth_token');
+          final token = await _storage.read(key: tokenKey);
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }
@@ -106,7 +107,7 @@ class DioClient {
           final isAuthEndpoint = path.contains(ApiConstants.login) ||
               path.contains(ApiConstants.register);
           if (e.response?.statusCode == 401 && !isAuthEndpoint) {
-            await _storage.delete(key: 'auth_token');
+            await _storage.delete(key: tokenKey);
             onUnauthorized?.call();
           }
           return handler.next(e.copyWith(error: mapError(e)));

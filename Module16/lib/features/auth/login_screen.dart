@@ -64,7 +64,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Enter your CampusConnect API URL (default is the live cloud server).',
+                'Enter your CampusConnect API URL or tap Reset to use the default server.',
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
               const SizedBox(height: 12),
@@ -73,7 +73,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
                   labelText: 'API Base URL',
-                  hintText: 'https://campusconnect-api-4trz.onrender.com/api',
+                  hintText: 'https://your-server.example/api',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),

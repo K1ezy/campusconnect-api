@@ -18,16 +18,22 @@ Coursework monorepo for **CS 416 — Mobile Computing 2 (NEMSU CITE)** containin
 ## Quick Start (Module 12 API + Module 16 Flutter + Local Gemma 4)
 
 ```powershell
-# 1. Start local Gemma 4 (no API key required)
+# 1. Start local Gemma 4 (wait for the readiness message)
 .\Module12\start-gemma4.ps1
 
-# 2. Start XAMPP MySQL (port 3307), then migrate & serve Laravel
+# 2. From Module12, prepare the configured local database and serve Laravel
 cd Module12
 php artisan migrate --seed
-php -S 127.0.0.1:8000 -t public public/index.php
+php artisan serve --host=127.0.0.1 --port=8000
 
 # 3. Run Module 16 Flutter app
 cd ..\Module16
 flutter pub get
 flutter run -d chrome --dart-define=BASE_URL=http://127.0.0.1:8000/api
 ```
+
+For a fresh local install, copy `Module12/.env.example` to `Module12/.env`,
+generate an application key with `php artisan key:generate`, and create an empty
+`Module12/database/database.sqlite` file before running the migrations.
+If the app has a saved Render URL, set **Server URL** on the sign-in screen to
+`http://127.0.0.1:8000/api`.

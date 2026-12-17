@@ -20,7 +20,7 @@ class AuthNotifier extends Notifier<AuthStatus> {
   }
 
   Future<void> _restoreSession() async {
-    final token = await _storage.read(key: 'auth_token');
+    final token = await _storage.read(key: DioClient().tokenKey);
     if (token == null || token.isEmpty) {
       state = AuthStatus.unauthenticated;
       return;
@@ -30,7 +30,7 @@ class AuthNotifier extends Notifier<AuthStatus> {
       state = AuthStatus.authenticated;
     } on DioException catch (e) {
       if (e.response?.statusCode == 401) {
-        await _storage.delete(key: 'auth_token');
+        await _storage.delete(key: DioClient().tokenKey);
         state = AuthStatus.unauthenticated;
       } else {
         // Offline with a stored token: allow viewing Hive cache.
@@ -50,7 +50,7 @@ class AuthNotifier extends Notifier<AuthStatus> {
           ? Map<String, dynamic>.from(raw['data'] as Map)
           : raw;
       final token = data['token'] as String;
-      await _storage.write(key: 'auth_token', value: token);
+      await _storage.write(key: DioClient().tokenKey, value: token);
       state = AuthStatus.authenticated;
     } on DioException catch (e) {
       throw DioClient.extractAppException(e);
@@ -82,7 +82,7 @@ class AuthNotifier extends Notifier<AuthStatus> {
           ? Map<String, dynamic>.from(raw['data'] as Map)
           : raw;
       final token = data['token'] as String;
-      await _storage.write(key: 'auth_token', value: token);
+      await _storage.write(key: DioClient().tokenKey, value: token);
       state = AuthStatus.authenticated;
     } on DioException catch (e) {
       throw DioClient.extractAppException(e);
@@ -93,7 +93,7 @@ class AuthNotifier extends Notifier<AuthStatus> {
     try {
       await DioClient().dio.post(ApiConstants.logout);
     } catch (_) {}
-    await _storage.delete(key: 'auth_token');
+    await _storage.delete(key: DioClient().tokenKey);
     state = AuthStatus.unauthenticated;
   }
 }
