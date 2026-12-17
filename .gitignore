@@ -45,3 +45,7 @@
 # OS
 .DS_Store
 Thumbs.db
+
+# Launcher runtime logs & PID state
+/launcher/logs/
+/launcher/state/
