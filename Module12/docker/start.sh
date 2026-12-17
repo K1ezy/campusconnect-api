@@ -31,4 +31,12 @@ if [ "${SEED_IF_EMPTY:-true}" = "true" ]; then
     fi
 fi
 
+# Refresh future demo events once if no upcoming events exist
+if [ "${SEED_EVENTS_IF_EMPTY:-true}" = "true" ]; then
+    UPCOMING_COUNT=$(php artisan tinker --execute='echo \App\Models\Event::upcoming()->count();' 2>/dev/null | tr -dc '0-9' || echo "1")
+    if [ "${UPCOMING_COUNT:-1}" = "0" ]; then
+        php artisan db:seed --class=EventSeeder --force || true
+    fi
+fi
+
 exec apache2-foreground

@@ -25,6 +25,8 @@ services:
         value: sync
       - key: SEED_IF_EMPTY
         value: "true"
+      - key: SEED_EVENTS_IF_EMPTY
+        value: "true"
       - key: DB_CONNECTION
         value: mysql
       - key: DB_HOST
@@ -40,11 +42,11 @@ services:
       - key: MYSQL_ATTR_SSL_CA
         value: /etc/ssl/certs/ca-certificates.crt
       - key: AI_PROVIDER
-        value: deepseek
-      - key: DEEPSEEK_API_KEY
+        value: github
+      - key: GITHUB_MODELS_TOKEN
         sync: false
-      - key: DEEPSEEK_MODEL
-        value: deepseek-chat
+      - key: GITHUB_MODELS_MODEL
+        value: openai/gpt-4o-mini
       - key: AI_TIMEOUT
         value: "30"
 
@@ -53,6 +55,16 @@ services:
     runtime: static
     buildCommand: ""
     staticPublishPath: Module16/web-dist
+    headers:
+      - path: /index.html
+        name: Cache-Control
+        value: no-cache, no-store, must-revalidate
+      - path: /flutter_bootstrap.js
+        name: Cache-Control
+        value: no-cache, no-store, must-revalidate
+      - path: /flutter_service_worker.js
+        name: Cache-Control
+        value: no-cache, no-store, must-revalidate
     routes:
       - type: rewrite
         source: /*
