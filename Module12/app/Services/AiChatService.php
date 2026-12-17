@@ -7,6 +7,7 @@ use App\Models\Event;
 use App\Models\Schedule;
 use App\Models\Student;
 use App\Models\User;
+use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -16,6 +17,13 @@ class AiChatService
     public const DISCLAIMER = 'AI responses may be inaccurate. Verify official deadlines, grades, and policies with NEMSU offices.';
 
     private ?string $lastUpstreamError = null;
+
+    private CampusRagService $rag;
+
+    public function __construct(?CampusRagService $rag = null)
+    {
+        $this->rag = $rag ?? new CampusRagService;
+    }
 
     /**
      * Public provider metadata (never exposes API keys).
@@ -90,60 +98,68 @@ class AiChatService
             ];
         }
 
-        $provider = $this->configuredProvider();
-        $systemPrompt = $this->buildSystemPrompt($user);
+        $rag = $this->rag->retrieve($user, $message);
+        $normalized = strtolower(trim($message));
 
-        // Try configured primary provider first, then failover to any other configured cloud provider.
-        $order = array_values(array_unique([
-            $provider,
-            'github',
-            'openrouter',
-            'groq',
-            'deepseek',
-            'gemini',
-            'openai',
-        ]));
+        if ($rag['scope'] === 'off_topic') {
+            return [
+                'reply' => (string) config('campus_knowledge.off_topic_redirect'),
+                'provider' => 'domain_scope',
+                'model' => null,
+                'powered_by' => 'CampusConnect Domain Scope',
+                'tokens_used' => 0,
+                'blocked' => false,
+                'suggestions' => $this->rag->suggestionsFor([], $normalized),
+                'ai_disclaimer' => self::DISCLAIMER,
+            ];
+        }
+
+        $provider = $this->configuredProvider();
+        $order = match ($provider) {
+            'local' => $this->hasLocalUrl() ? ['local'] : [],
+            'rule_based' => [],
+            default => array_unique([$provider, 'github', 'openrouter', 'groq', 'deepseek', 'gemini', 'openai']),
+        };
+
+        // For strictly factual live-DB queries, omit prior turns so stale claims cannot override live records.
+        $effectiveHistory = $rag['strict_live_db'] ? [] : array_slice($history, -3);
+        $systemPrompt = null;
 
         foreach ($order as $candidate) {
-            if ($candidate === 'rule_based') {
-                break;
-            }
-            if ($candidate === 'local' && $provider === 'local' && $this->hasLocalUrl()) {
-                $result = $this->callLocalGemma($systemPrompt, $message, $history);
-                if ($result !== null) {
-                    return $result;
-                }
+            if ($candidate !== 'local' && ! $this->hasKey($candidate)) {
                 continue;
             }
-            if ($this->hasKey($candidate)) {
-                $result = match ($candidate) {
-                    'github' => $this->callGitHubModels($systemPrompt, $message, $history),
-                    'deepseek' => $this->callDeepSeek($systemPrompt, $message, $history),
-                    'groq' => $this->callGroq($systemPrompt, $message, $history),
-                    'openrouter' => $this->callOpenRouter($systemPrompt, $message, $history),
-                    'gemini' => $this->callGemini($systemPrompt, $message, $history),
-                    'openai' => $this->callOpenAi($systemPrompt, $message, $history),
-                    default => null,
-                };
-                if ($result !== null) {
-                    return $result;
-                }
+
+            $systemPrompt ??= $this->rag->buildSystemPrompt($user, $rag);
+            $result = match ($candidate) {
+                'local' => $this->callLocalGemma($systemPrompt, $message, $effectiveHistory),
+                'github' => $this->callGitHubModels($systemPrompt, $message, $effectiveHistory),
+                'deepseek' => $this->callDeepSeek($systemPrompt, $message, $effectiveHistory),
+                'groq' => $this->callGroq($systemPrompt, $message, $effectiveHistory),
+                'openrouter' => $this->callOpenRouter($systemPrompt, $message, $effectiveHistory),
+                'gemini' => $this->callGemini($systemPrompt, $message, $effectiveHistory),
+                'openai' => $this->callOpenAi($systemPrompt, $message, $effectiveHistory),
+            };
+            if ($result !== null) {
+                $result['reply'] = $this->rag->sanitizeOutput((string) $result['reply']);
+                $result['suggestions'] = $this->rag->suggestionsFor($rag['intents'], $normalized);
+
+                return $result;
             }
         }
 
-        $normalized = strtolower(trim($message));
         $poweredBy = $this->lastUpstreamError !== null
             ? "CampusConnect Live DB Assistant ({$provider} unavailable: {$this->lastUpstreamError})"
             : 'CampusConnect Live DB Assistant';
 
         return [
-            'reply' => $this->ruleBasedResponse($user, $normalized),
+            'reply' => $this->ruleBasedResponse($user, $normalized, $rag),
             'provider' => 'rule_based',
             'model' => null,
             'powered_by' => $poweredBy,
             'tokens_used' => null,
             'blocked' => false,
-            'suggestions' => $this->suggestions($normalized),
+            'suggestions' => $this->rag->suggestionsFor($rag['intents'], $normalized),
             'ai_disclaimer' => self::DISCLAIMER,
         ];
     }
@@ -164,7 +180,7 @@ class AiChatService
             'deepseek' => (string) config('services.ai.deepseek_model', 'deepseek-chat'),
             'groq' => (string) config('services.ai.groq_model', 'llama-3.3-70b-versatile'),
             'openrouter' => (string) config('services.ai.openrouter_model', 'openrouter/free'),
-            'local' => (string) config('services.ai.local_model', 'gemma-4-E4B_q4_0-it'),
+            'local' => (string) config('services.ai.local_model'),
             'gemini' => (string) config('services.ai.gemini_model', 'gemini-2.5-flash'),
             'openai' => (string) config('services.ai.openai_model', 'gpt-4o-mini'),
             default => null,
@@ -246,12 +262,13 @@ class AiChatService
     private function buildSystemPrompt(User $user): string
     {
         $announcements = Announcement::query()
+            ->active()
             ->latest()
             ->limit(5)
             ->get(['title', 'category']);
 
         $events = Event::query()
-            ->where('status', 'upcoming')
+            ->upcoming()
             ->orderBy('date')
             ->limit(5)
             ->get(['title', 'date', 'location']);
@@ -274,6 +291,7 @@ class AiChatService
             '2. Prioritize the live campus context below when answering about events or announcements.',
             '3. Never fabricate official deadlines, grades, or university policies; direct users to the registrar or appropriate office if unsure.',
             '4. Uphold academic integrity and protect student privacy—never share other users\' personal information.',
+            '5. Help students study by explaining academic concepts and suggesting practice. Refuse to complete graded work for them.',
             '',
             'Latest Campus Announcements:',
             $announcementLines,
@@ -387,8 +405,12 @@ class AiChatService
      */
     private function callLocalGemma(string $systemPrompt, string $message, array $history): ?array
     {
-        $url = (string) config('services.ai.local_url', 'http://127.0.0.1:8091/v1/chat/completions');
-        $model = (string) config('services.ai.local_model', 'gemma-4-E4B_q4_0-it');
+        $url = trim((string) config('services.ai.local_url'));
+        $model = (string) config('services.ai.local_model');
+        $recentHistory = array_slice($history, -4);
+        foreach ($recentHistory as $index => $turn) {
+            $recentHistory[$index]['response'] = mb_substr($turn['response'], 0, 1200);
+        }
 
         return $this->callOpenAiCompatible(
             url: $url,
@@ -397,7 +419,7 @@ class AiChatService
             poweredBy: "Local Gemma 4 ({$model})",
             systemPrompt: $systemPrompt,
             message: $message,
-            history: $history,
+            history: $recentHistory,
         );
     }
 
@@ -419,7 +441,10 @@ class AiChatService
         ?string $apiKey = null,
         array $extraHeaders = [],
     ): ?array {
-        $timeout = (int) config('services.ai.timeout', 60);
+        $local = $provider === 'local';
+        $timeout = $local
+            ? max(1, (int) config('services.ai.local_timeout', 25))
+            : (int) config('services.ai.timeout', 60);
 
         $messages = [
             ['role' => 'system', 'content' => $systemPrompt],
@@ -432,6 +457,9 @@ class AiChatService
 
         try {
             $client = Http::timeout($timeout)->acceptJson();
+            if ($local) {
+                $client = $client->connectTimeout(2)->withoutRedirecting();
+            }
             if ($apiKey !== null && trim($apiKey) !== '') {
                 $client = $client->withToken($apiKey);
             }
@@ -443,14 +471,12 @@ class AiChatService
                 'model' => $model,
                 'messages' => $messages,
                 'temperature' => 0.4,
-                'max_tokens' => 512,
+                'max_tokens' => $local ? 320 : 512,
             ]);
 
             if (! $response->successful()) {
-                $errDetail = (string) (data_get($response->json(), 'error.message')
-                    ?? data_get($response->json(), 'message')
-                    ?? '');
-                $shortErr = $errDetail !== '' ? ': '.mb_substr(trim($errDetail), 0, 80) : '';
+                $errDetail = $local ? null : data_get($response->json(), 'error.message', data_get($response->json(), 'message'));
+                $shortErr = is_string($errDetail) && trim($errDetail) !== '' ? ': '.mb_substr(trim($errDetail), 0, 80) : '';
                 $this->lastUpstreamError = "HTTP {$response->status()}{$shortErr}";
                 Log::warning("{$provider} AI request failed", [
                     'status' => $response->status(),
@@ -463,6 +489,10 @@ class AiChatService
             $json = $response->json();
             $text = data_get($json, 'choices.0.message.content');
             if (! is_string($text) || trim($text) === '') {
+                if ($local) {
+                    $this->lastUpstreamError = 'empty model response';
+                }
+
                 return null;
             }
 
@@ -479,6 +509,12 @@ class AiChatService
                 'ai_disclaimer' => self::DISCLAIMER,
             ];
         } catch (Throwable $e) {
+            if ($local) {
+                $this->lastUpstreamError = $e instanceof ConnectionException
+                    ? 'inference connection failed or timed out'
+                    : 'inference request failed';
+            }
+
             Log::warning("{$provider} AI exception", ['error' => $e->getMessage()]);
 
             return null;
@@ -612,11 +648,30 @@ class AiChatService
         }
     }
 
-    private function ruleBasedResponse(User $user, string $message): string
+    /**
+     * @param  array{scope: string, intents: array<int, string>, sections: array<int, array{title: string, body: string}>, db_facts: array<string, mixed>}  $rag
+     */
+    private function ruleBasedResponse(User $user, string $message, array $rag): string
     {
-        if (str_contains($message, 'event') || str_contains($message, 'activity') || str_contains($message, 'rsvp') || str_contains($message, 'upcoming')) {
-            $events = Event::query()
-                ->where('status', 'upcoming')
+        $intents = $rag['intents'];
+
+        if (in_array('rsvp', $intents, true)) {
+            $rsvpGuide = (string) config('campus_knowledge.rsvp_help');
+            $events = $rag['db_facts']['upcoming_events'] ?? collect();
+            if ($events->isNotEmpty()) {
+                $lines = $events->map(
+                    fn ($e) => "• {$e->title} — {$e->date?->toDateString()} at {$e->location}"
+                )->implode("\n");
+
+                return "{$rsvpGuide}\n\nUpcoming events currently open:\n{$lines}";
+            }
+
+            return "{$rsvpGuide}\n\nThere are no upcoming events scheduled right now.";
+        }
+
+        if (in_array('events', $intents, true)) {
+            $events = $rag['db_facts']['upcoming_events'] ?? Event::query()
+                ->upcoming()
                 ->orderBy('date')
                 ->limit(5)
                 ->get(['title', 'date', 'location']);
@@ -626,14 +681,15 @@ class AiChatService
                     fn ($e) => "• {$e->title} — {$e->date?->toDateString()} at {$e->location}"
                 )->implode("\n");
 
-                return "Here are the upcoming campus events:\n{$lines}\n\nYou can RSVP directly from the Events section in CampusConnect.";
+                return "Here are the upcoming campus events:\n{$lines}\n\nNote: RSVP is supported via the backend API (POST /api/v1/events/{id}/rsvp) and the full Module 14 client.";
             }
 
-            return 'Upcoming events are in the Events section. RSVP directly from the app!';
+            return 'There are no upcoming events scheduled in CampusConnect right now.';
         }
 
-        if (str_contains($message, 'announcement') || str_contains($message, 'news') || str_contains($message, 'notice') || str_contains($message, 'update')) {
-            $announcements = Announcement::query()
+        if (in_array('announcements', $intents, true)) {
+            $announcements = $rag['db_facts']['announcements'] ?? Announcement::query()
+                ->active()
                 ->latest()
                 ->limit(5)
                 ->get(['title', 'category']);
@@ -646,11 +702,11 @@ class AiChatService
                 return "Latest campus announcements:\n{$lines}";
             }
 
-            return 'Check the Announcements tab for the latest official campus notices.';
+            return 'There are no active campus announcements right now.';
         }
 
-        if (str_contains($message, 'schedule') || str_contains($message, 'class') || str_contains($message, 'room') || str_contains($message, 'subject')) {
-            $schedules = Schedule::query()
+        if (in_array('schedules', $intents, true)) {
+            $schedules = $rag['db_facts']['schedules'] ?? Schedule::query()
                 ->where('user_id', $user->id)
                 ->limit(5)
                 ->get(['day', 'time_start', 'time_end', 'subject_code', 'subject_name', 'room']);
@@ -663,23 +719,23 @@ class AiChatService
                 return "Here is your class schedule:\n{$lines}";
             }
 
-            return 'View your class schedule in the Schedule tab of CampusConnect.';
+            return 'No class schedule records were found for your account.';
         }
 
-        if (str_contains($message, 'student') && (str_contains($message, 'how many') || str_contains($message, 'count') || str_contains($message, 'directory') || str_contains($message, 'list'))) {
-            $count = Student::count();
+        if (in_array('students', $intents, true)) {
+            $count = $rag['db_facts']['student_count'] ?? Student::count();
 
             return "There are currently {$count} students registered in the CampusConnect directory. Open the Students tab to search, add, or edit records.";
         }
 
         $rules = [
             [['enroll', 'enrollment'], 'Enrollment information is available from the registrar. Prepare your student ID, clearance, and course prospectus before registering.'],
-            [['scholarship', 'financial aid'], 'Contact the student services office for scholarship information.'],
+            [['scholarship', 'financial aid'], 'Contact the Office of Student Services (OSS) for scholarship information.'],
             [['library', 'book'], 'Check the university library for current hours and borrowing rules.'],
             [['wifi', 'internet'], 'Contact the IT help desk for campus WiFi assistance.'],
-            [['grade', 'gpa'], 'Check the student portal for your grades.'],
+            [['grade', 'gpa'], 'Check the official NEMSU student portal for your grades.'],
             [['study', 'exam', 'midterm'], 'Break your review into 45-minute focused blocks, summarize key concepts in your own words, and practice past problem sets.'],
-            [['hello', 'hi', 'hey'], "Hello {$user->name}! Ask me about upcoming events, latest announcements, your class schedule, enrollment, scholarships, library, WiFi, or study tips."],
+            [['hello', 'hi', 'hey', 'good morning', 'goodmorning'], "Hello {$user->name}! Ask me about upcoming events, latest announcements, RSVP rules, your class schedule, enrollment, scholarships, library, WiFi, or study tips."],
         ];
 
         foreach ($rules as [$keywords, $reply]) {
@@ -690,7 +746,7 @@ class AiChatService
             }
         }
 
-        return 'I can help with live campus events, announcements, your class schedule, enrollment, scholarships, library, WiFi, grades, or study tips. Try asking "What events are coming up?" or "Latest announcements".';
+        return 'I can help with live campus events, announcements, RSVP instructions, your class schedule, enrollment, scholarships, library, WiFi, grades, or study tips. Try asking "What events are coming up?" or "How do I RSVP?".';
     }
 
     /** @return array<int, string> */

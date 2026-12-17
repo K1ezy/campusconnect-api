@@ -114,7 +114,7 @@ class ChatbotAiTest extends TestCase
 
             return $request->hasHeader('x-goog-api-key', 'test-gemini-key')
                 && str_contains($systemText, 'AI Bootcamp')
-                && str_contains($systemText, 'Midterm Week Schedule');
+                && ! str_contains($systemText, 'Midterm Week Schedule');
         });
 
         $this->assertDatabaseHas('chatbot_messages', [
@@ -208,7 +208,7 @@ class ChatbotAiTest extends TestCase
         config([
             'services.ai.provider' => 'local',
             'services.ai.local_url' => 'http://127.0.0.1:8091/v1/chat/completions',
-            'services.ai.local_model' => 'gemma-4-E4B_q4_0-it',
+            'services.ai.local_model' => 'libre-gemma4-e4b',
         ]);
 
         Http::fake([
@@ -228,7 +228,7 @@ class ChatbotAiTest extends TestCase
             'conversation_id' => 'local-gemma-conv',
         ])->assertOk()
             ->assertJsonPath('data.provider', 'local')
-            ->assertJsonPath('data.model', 'gemma-4-E4B_q4_0-it')
+            ->assertJsonPath('data.model', 'libre-gemma4-e4b')
             ->assertJsonPath('data.tokens_used', 73)
             ->assertJsonPath('data.bot_response', 'Local Gemma 4 says: Check the Events tab to RSVP!');
 
@@ -237,6 +237,40 @@ class ChatbotAiTest extends TestCase
             'conversation_id' => 'local-gemma-conv',
             'tokens_used' => 73,
         ]);
+
+        Http::assertSent(fn ($request) => $request->url() === 'http://127.0.0.1:8091/v1/chat/completions'
+            && $request['model'] === 'libre-gemma4-e4b'
+            && $request['max_tokens'] === 320
+            && ! $request->hasHeader('Authorization'));
+    }
+
+    public function test_local_inference_failure_keeps_the_conversation_on_campusconnect(): void
+    {
+        config([
+            'services.ai.provider' => 'local',
+            'services.ai.local_url' => 'http://127.0.0.1:8091/v1/chat/completions',
+            'services.ai.deepseek_api_key' => 'test-cloud-key',
+        ]);
+
+        Http::preventStrayRequests();
+        Http::fake([
+            '127.0.0.1:8091/*' => Http::failedConnection(),
+            'api.deepseek.com/*' => Http::response([
+                'choices' => [['message' => ['content' => 'Unexpected cloud reply.']]],
+            ]),
+        ]);
+
+        $student = User::factory()->create(['role' => 'student']);
+        Sanctum::actingAs($student, ['chatbot:use']);
+
+        $this->postJson('/api/v1/chatbot', [
+            'message' => 'How do I connect to WiFi?',
+        ])->assertOk()
+            ->assertJsonPath('data.provider', 'rule_based')
+            ->assertJsonPath('data.bot_response', 'Contact the IT help desk for campus WiFi assistance.')
+            ->assertJsonPath('data.powered_by', 'CampusConnect Live DB Assistant (local unavailable: inference connection failed or timed out)');
+
+        Http::assertNotSent(fn ($request) => str_contains($request->url(), 'api.deepseek.com'));
     }
 
     public function test_github_models_provider_works_and_saves_tokens(): void
@@ -399,6 +433,138 @@ class ChatbotAiTest extends TestCase
             ->assertJsonPath('data.provider', 'openrouter')
             ->assertJsonPath('data.tokens_used', 54)
             ->assertJsonPath('data.bot_response', 'OpenRouter says: Enrollment opens Monday!');
+    }
+
+    public function test_empty_events_query_does_not_leak_announcements_into_prompt(): void
+    {
+        config([
+            'services.ai.provider' => 'local',
+            'services.ai.local_url' => 'http://127.0.0.1:8091/v1/chat/completions',
+            'services.ai.local_model' => 'libre-gemma4-e4b',
+        ]);
+
+        $admin = User::factory()->create(['role' => 'admin']);
+        $student = User::factory()->create(['role' => 'student']);
+
+        Announcement::create([
+            'user_id' => $admin->id,
+            'title' => 'Foundation Week Activities — August 18-22',
+            'body' => 'Old announcement body.',
+            'category' => 'Events',
+            'expires_at' => now()->addYear(),
+        ]);
+
+        Http::fake([
+            '127.0.0.1:8091/*' => Http::response([
+                'choices' => [[
+                    'message' => ['content' => 'There are currently no upcoming campus events scheduled.'],
+                ]],
+                'usage' => ['total_tokens' => 95],
+            ], 200),
+        ]);
+
+        Sanctum::actingAs($student, ['chatbot:use']);
+
+        $response = $this->postJson('/api/v1/chatbot', [
+            'message' => 'What events are happening?',
+        ])->assertOk()
+            ->assertJsonPath('data.provider', 'local');
+
+        Http::assertSent(function ($request) {
+            $systemText = (string) data_get($request->data(), 'messages.0.content');
+
+            return str_contains($systemText, 'NONE currently scheduled')
+                && ! str_contains($systemText, 'Foundation Week Activities');
+        });
+
+        $suggestions = $response->json('data.suggestions');
+        $this->assertNotContains('What events are happening?', $suggestions);
+    }
+
+    public function test_rsvp_help_injects_verified_workflow_even_when_no_events_exist(): void
+    {
+        config([
+            'services.ai.provider' => 'local',
+            'services.ai.local_url' => 'http://127.0.0.1:8091/v1/chat/completions',
+            'services.ai.local_model' => 'libre-gemma4-e4b',
+        ]);
+
+        Http::fake([
+            '127.0.0.1:8091/*' => Http::response([
+                'choices' => [[
+                    'message' => ['content' => 'You can RSVP via **POST /api/v1/events/{id}/rsvp** when signed in. Note: Module 16 only has Students and AI Assistant tabs.'],
+                ]],
+                'usage' => ['total_tokens' => 110],
+            ], 200),
+        ]);
+
+        $student = User::factory()->create(['role' => 'student']);
+        Sanctum::actingAs($student, ['chatbot:use']);
+
+        $response = $this->postJson('/api/v1/chatbot', [
+            'message' => 'How do I RSVP?',
+        ])->assertOk()
+            ->assertJsonPath('data.provider', 'local');
+
+        Http::assertSent(function ($request) {
+            $systemText = (string) data_get($request->data(), 'messages.0.content');
+
+            return str_contains($systemText, 'POST /api/v1/events/{id}/rsvp')
+                && str_contains($systemText, 'Students and AI Assistant tabs');
+        });
+
+        // Markdown bold markers stripped for Flutter plain Text bubbles.
+        $this->assertStringNotContainsString('**', (string) $response->json('data.bot_response'));
+    }
+
+    public function test_off_topic_prompt_redirects_without_calling_llm(): void
+    {
+        config([
+            'services.ai.provider' => 'local',
+            'services.ai.local_url' => 'http://127.0.0.1:8091/v1/chat/completions',
+            'services.ai.local_model' => 'libre-gemma4-e4b',
+        ]);
+
+        Http::fake();
+
+        $student = User::factory()->create(['role' => 'student']);
+        Sanctum::actingAs($student, ['chatbot:use']);
+
+        $this->postJson('/api/v1/chatbot', [
+            'message' => 'Give me a recipe for chocolate cake',
+        ])->assertOk()
+            ->assertJsonPath('data.provider', 'domain_scope')
+            ->assertJsonPath('data.blocked', false)
+            ->assertJsonPath('data.tokens_used', 0);
+
+        Http::assertNothingSent();
+    }
+
+    public function test_academic_study_prompt_stays_in_scope_and_calls_llm(): void
+    {
+        config([
+            'services.ai.provider' => 'local',
+            'services.ai.local_url' => 'http://127.0.0.1:8091/v1/chat/completions',
+            'services.ai.local_model' => 'libre-gemma4-e4b',
+        ]);
+
+        Http::fake([
+            '127.0.0.1:8091/*' => Http::response([
+                'choices' => [[
+                    'message' => ['content' => 'A binary search tree keeps left children smaller and right children larger.'],
+                ]],
+                'usage' => ['total_tokens' => 82],
+            ], 200),
+        ]);
+
+        $student = User::factory()->create(['role' => 'student']);
+        Sanctum::actingAs($student, ['chatbot:use']);
+
+        $this->postJson('/api/v1/chatbot', [
+            'message' => 'Explain binary search trees with an example',
+        ])->assertOk()
+            ->assertJsonPath('data.provider', 'local')
+            ->assertJsonPath('data.tokens_used', 82);
     }
 
     public function test_clear_conversation_only_deletes_authenticated_users_messages(): void
