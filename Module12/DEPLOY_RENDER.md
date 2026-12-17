@@ -54,3 +54,17 @@ Follow these 4 steps to make **CampusConnect** 100% cloud-hosted and independent
    cd Module16
    flutter build apk --release --dart-define=BASE_URL=https://<your-service-name>.onrender.com/api
    ```
+
+---
+
+## Step 5 — 24/7 Free Web Version (`campusconnect-web` Static Site)
+
+`render.yaml` also defines a **\$0/mo always-on Render Static Site** (`campusconnect-web`) serving `Module16/web-dist` with SPA routing (`/* -> /index.html`).
+
+- In Render Dashboard → **Blueprints → `campusconnect-api`** → click **Manual sync** (if not auto-synced) to deploy `campusconnect-web`.
+- Whenever you update the Flutter UI, rebuild and push:
+  ```powershell
+  cd Module16
+  flutter build web --release --dart-define=BASE_URL=https://campusconnect-api-4trz.onrender.com/api
+  robocopy build\web web-dist /MIR /XF .last_build_id *.map
+  ```

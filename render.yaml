@@ -47,3 +47,13 @@ services:
         value: deepseek-chat
       - key: AI_TIMEOUT
         value: "30"
+
+  - type: web
+    name: campusconnect-web
+    runtime: static
+    buildCommand: ""
+    staticPublishPath: Module16/web-dist
+    routes:
+      - type: rewrite
+        source: /*
+        destination: /index.html
