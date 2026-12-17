@@ -34,4 +34,25 @@ void main() {
     expect(mapped.message, contains('http://192.168.1.36:8000/api'));
     expect(mapped.message, isNot(equals('No internet connection.')));
   });
+
+  test('isNgrokUrl detects ngrok domains without matching cloud or LAN URLs',
+      () {
+    expect(
+      DioClient.isNgrokUrl(
+          'https://epidermis-handwork-unrigged.ngrok-free.dev/api'),
+      isTrue,
+    );
+    expect(
+      DioClient.isNgrokUrl('https://demo.ngrok-free.app/api'),
+      isTrue,
+    );
+    expect(
+      DioClient.isNgrokUrl('https://campusconnect-api-4trz.onrender.com/api'),
+      isFalse,
+    );
+    expect(
+      DioClient.isNgrokUrl('http://192.168.1.47:8000/api'),
+      isFalse,
+    );
+  });
 }

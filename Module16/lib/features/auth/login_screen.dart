@@ -73,7 +73,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               const Text(
-                'Enter your CampusConnect API URL or tap Reset to use the default server.',
+                'Paste your local ngrok URL (for XAMPP MySQL + Gemma 4) or tap Reset to use the 24/7 Render Cloud server (TiDB Cloud).',
                 style: TextStyle(fontSize: 12, color: Colors.grey),
               ),
               const SizedBox(height: 12),
@@ -82,7 +82,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                 keyboardType: TextInputType.url,
                 decoration: const InputDecoration(
                   labelText: 'API Base URL',
-                  hintText: 'https://your-server.example/api',
+                  hintText: 'https://your-url.ngrok-free.dev',
                   border: OutlineInputBorder(),
                   isDense: true,
                 ),

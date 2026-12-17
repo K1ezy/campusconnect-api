@@ -60,17 +60,27 @@ class DioClient {
     return ApiConstants.baseUrl;
   }
 
+  /// Returns true when [url] targets an ngrok tunnel host.
+  static bool isNgrokUrl(String url) {
+    final host = Uri.tryParse(url)?.host.toLowerCase() ?? '';
+    return host.contains('ngrok');
+  }
+
   /// Verifies reachability of the configured Laravel server (`/api/v1/health`).
   Future<void> checkHealth({String? overrideBaseUrl}) async {
     final target = overrideBaseUrl != null
         ? normalizeBaseUrl(overrideBaseUrl)
         : currentBaseUrl;
+    final headers = <String, dynamic>{
+      'Accept': 'application/json',
+      if (isNgrokUrl(target)) 'ngrok-skip-browser-warning': 'true',
+    };
     final probe = Dio(
       BaseOptions(
         baseUrl: target,
         connectTimeout: const Duration(seconds: 45),
         receiveTimeout: const Duration(seconds: 45),
-        headers: const {'Accept': 'application/json'},
+        headers: headers,
       ),
     );
     try {
@@ -96,6 +106,9 @@ class DioClient {
     dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) async {
+          if (isNgrokUrl(options.baseUrl)) {
+            options.headers['ngrok-skip-browser-warning'] = 'true';
+          }
           final token = await _storage.read(key: tokenKey);
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
